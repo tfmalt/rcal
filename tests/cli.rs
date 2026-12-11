@@ -19,6 +19,7 @@ fn weekday_order_follows_locale_and_accepts_an_override() {
     let month = calendar("nb_NO.UTF-8", &["2", "2024"]);
     assert_eq!(month.lines().nth(1), Some("Mo  Tu  We  Th  Fr  Sa  Su"));
     assert!(month.ends_with("26  27  28  29\n"));
+    assert!(!month.contains('\x1b'));
 
     let month = calendar("en_US.UTF-8", &["2", "2024"]);
     assert_eq!(month.lines().nth(1), Some("Su  Mo  Tu  We  Th  Fr  Sa"));

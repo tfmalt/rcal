@@ -9,7 +9,7 @@ use clap::Parser;
 use terminal_size::{Width, terminal_size_of};
 
 use crate::locale::WeekStart;
-use crate::render::{Layout, View};
+use crate::render::{Color, Layout, Palette, View};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -33,6 +33,10 @@ struct Args {
     /// Choose a classic grid or an ncal-style grid
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
     layout: Layout,
+
+    /// Control ANSI color output
+    #[arg(long, value_enum, default_value_t = Color::Auto)]
+    color: Color,
 }
 
 fn main() -> ExitCode {
@@ -53,6 +57,7 @@ fn main() -> ExitCode {
         today,
         week,
         layout: args.layout,
+        palette: Palette::detect(args.color),
     }
     .render(year, month, width);
 

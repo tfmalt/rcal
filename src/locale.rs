@@ -32,6 +32,13 @@ impl From<WeekStart> for Weekday {
 
 pub struct Week {
     pub days: [Weekday; 7],
+    weekend: [bool; 7],
+}
+
+impl Week {
+    pub fn is_weekend(&self, day: Weekday) -> bool {
+        self.weekend[day.num_days_from_monday() as usize]
+    }
 }
 
 pub fn week(start: Option<WeekStart>) -> Week {
@@ -68,7 +75,15 @@ fn week_for_locale(locale: Option<&str>, start: Option<WeekStart>) -> Week {
         *slot = day;
     }
 
-    Week { days }
+    let mut weekend = [false; 7];
+    if let Some(info) = info {
+        for day in info.weekend().map(chrono_day) {
+            weekend[day.num_days_from_monday() as usize] = true;
+        }
+    } else {
+        weekend[5..].fill(true);
+    }
+    Week { days, weekend }
 }
 
 fn week_information(locale: &str) -> Option<WeekInformation> {

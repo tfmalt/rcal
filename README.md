@@ -14,7 +14,11 @@ rcal --week-start sunday           # Override the locale's first weekday
 
 The default layout is a classic grid with weekdays across the top. Year views
 fit one to three months across, depending on terminal width. The locale
-determines the first weekday; month and weekday labels are in English. On a
-POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG` are checked in that order.
+determines the first weekday and which days count as the weekend; month and
+weekday labels are in English. On a POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG`
+are checked in that order.
 
-The `◂` marker identifies today.
+Color is automatic: truecolor when detected, with 256-color and basic ANSI
+fallbacks. Redirected output and `NO_COLOR` disable automatic color.
+Use `--color never` for plain text or `--color always` to force truecolor.
+The `◂` marker identifies today even without color.

@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use std::io::{self, IsTerminal};
 
 use chrono::{Datelike, Month, NaiveDate, Weekday};
 use clap::ValueEnum;
@@ -16,6 +17,69 @@ pub enum Layout {
     Ncal,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Color {
+    Auto,
+    Always,
+    Never,
+}
+
+#[derive(Clone, Copy)]
+pub enum Palette {
+    Plain,
+    Basic,
+    Indexed,
+    TrueColor,
+}
+
+#[derive(Clone, Copy)]
+enum Style {
+    Plain,
+    Heading,
+    Weekday,
+    Weekend,
+    Today,
+}
+
+impl Palette {
+    pub fn detect(color: Color) -> Self {
+        match color {
+            Color::Never => Self::Plain,
+            Color::Always => Self::TrueColor,
+            Color::Auto if io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() => {
+                match supports_color::on(supports_color::Stream::Stdout) {
+                    Some(level) if level.has_16m => Self::TrueColor,
+                    Some(level) if level.has_256 => Self::Indexed,
+                    Some(_) => Self::Basic,
+                    None => Self::Plain,
+                }
+            }
+            Color::Auto => Self::Plain,
+        }
+    }
+
+    fn code(self, style: Style) -> Option<&'static str> {
+        let (basic, indexed, rgb) = match style {
+            Style::Plain => return None,
+            Style::Heading => ("1;34", "1;38;5;33", "1;38;2;67;123;203"),
+            Style::Weekday => ("1", "1", "1"),
+            Style::Weekend => ("36", "38;5;30", "38;2;34;139;139"),
+            Style::Today => (
+                "1;7",
+                "1;38;5;16;48;5;81",
+                "1;38;2;19;27;39;48;2;112;215;239",
+            ),
+        };
+        match self {
+            Self::Plain => None,
+            Self::Basic => Some(basic),
+            Self::Indexed => Some(indexed),
+            Self::TrueColor => Some(rgb),
+        }
+    }
+}
+
+// Measure only the visible text so ANSI escapes don't affect centering or columns.
 #[derive(Default)]
 struct Line {
     text: String,
@@ -23,8 +87,12 @@ struct Line {
 }
 
 impl Line {
-    fn push(&mut self, text: &str) {
-        self.text.push_str(text);
+    fn push(&mut self, text: &str, palette: Palette, style: Style) {
+        if let Some(code) = palette.code(style) {
+            write!(self.text, "\x1b[{code}m{text}\x1b[0m").unwrap();
+        } else {
+            self.text.push_str(text);
+        }
         self.width += text.width();
     }
 
@@ -39,6 +107,7 @@ pub struct View {
     pub today: NaiveDate,
     pub week: Week,
     pub layout: Layout,
+    pub palette: Palette,
 }
 
 impl View {
@@ -81,7 +150,9 @@ impl View {
         let shows_today =
             year == self.today.year() && month.is_none_or(|month| month == self.today.month());
         if shows_today {
-            writeln!(output, "\n{TODAY_MARK} Today").unwrap();
+            let mut legend = Line::default();
+            legend.push(TODAY_MARK, self.palette, Style::Today);
+            writeln!(output, "\n{} Today", legend.text).unwrap();
         }
         output
     }
@@ -138,21 +209,36 @@ impl View {
     fn heading(&self, title: &str, width: usize) -> Line {
         let mut line = Line::default();
         line.pad_to((width - title.width()) / 2);
-        line.push(title);
+        line.push(title, self.palette, Style::Heading);
         line
     }
 
     fn weekday(&self, line: &mut Line, day: Weekday) {
+        let style = if self.week.is_weekend(day) {
+            Style::Weekend
+        } else {
+            Style::Weekday
+        };
         let label = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][day.num_days_from_monday() as usize];
-        line.push(label);
+        line.push(label, self.palette, style);
     }
 
     fn date_cell(&self, line: &mut Line, date: Option<NaiveDate>, column: usize) {
         if let Some(date) = date {
             let number = date.day().to_string();
-            let mark = if date == self.today { TODAY_MARK } else { "" };
+            let (mark, style) = self.date_mark(date);
             line.pad_to(column + 2 - number.len());
-            line.push(&format!("{number}{mark}"));
+            line.push(&format!("{number}{mark}"), self.palette, style);
+        }
+    }
+
+    fn date_mark(&self, date: NaiveDate) -> (&'static str, Style) {
+        if date == self.today {
+            (TODAY_MARK, Style::Today)
+        } else if self.week.is_weekend(date.weekday()) {
+            ("", Style::Weekend)
+        } else {
+            ("", Style::Plain)
         }
     }
 }
