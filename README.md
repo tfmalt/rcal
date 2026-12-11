@@ -15,6 +15,7 @@ cargo install --path . --locked
 ```sh
 rcal                               # Current month
 rcal 12 2026                       # December 2026
+rcal -B 1 -A 1 12 2026             # November 2026 through January 2027
 rcal --year                        # Current year
 rcal --year 2026                   # All of 2026
 rcal -N                            # ncal layout: weekdays down the left
@@ -26,9 +27,13 @@ rcal 5 2027 --holidays norway      # Mark and list Norwegian holidays in May
 
 Run `rcal --help` for all options.
 
+Use `-B` (`--before`) and `-A` (`--after`) to add months on either side of the
+selected month, or the current month if none is specified. They work together
+but cannot be combined with `--year`. The range must stay within years 1–9999.
+
 The default layout is classic. Use `--layout ncal` or `--layout classic` for
-the long forms of `-N` and `-C`. Year views fit one to three months across,
-depending on terminal width. The locale
+the long forms of `-N` and `-C`. Multi-month views fit one to three months
+across, depending on terminal width. The locale
 determines the first weekday and which days count as the weekend; month and
 weekday labels are in English. On a POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG`
 are checked in that order.

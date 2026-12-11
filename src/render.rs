@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 use std::io::{self, IsTerminal};
+use std::ops::RangeInclusive;
 
-use chrono::{Datelike, Days, Month, NaiveDate, Weekday};
+use chrono::{Datelike, Days, Month, Months, NaiveDate, Weekday};
 use clap::ValueEnum;
 use unicode_width::UnicodeWidthStr;
 
@@ -122,29 +123,44 @@ pub struct View {
 }
 
 impl View {
-    pub fn render(&self, year: i32, month: Option<u32>, width: Option<usize>) -> String {
-        let mut holidays = self
-            .holidays
-            .map_or_else(Vec::new, |country| country.holidays(year));
-        if let Some(month) = month {
-            holidays.retain(|holiday| holiday.date.month() == month);
-        }
+    pub fn render(
+        &self,
+        months: RangeInclusive<NaiveDate>,
+        full_year: bool,
+        width: Option<usize>,
+    ) -> String {
+        let first = *months.start();
+        let last = *months.end();
+        let end = last + Months::new(1);
+        let holidays = self.holidays.map_or_else(Vec::new, |country| {
+            (first.year()..=last.year())
+                .flat_map(|year| country.holidays(year))
+                .filter(|holiday| (first..end).contains(&holiday.date))
+                .collect()
+        });
         let panel_width = self.panel_width();
         let stride = panel_width + PANEL_GAP;
-        let columns = if month.is_some() {
+        let columns = if first == last {
             1
         } else {
             width.map_or(3, |width| ((width + PANEL_GAP) / stride).clamp(1, 3))
         };
-        let months = month.map_or(1..=12, |month| month..=month);
-        let panels: Vec<_> = months
-            .map(|number| self.month(year, number, month.is_some(), &holidays))
-            .collect();
+        let panels: Vec<_> = std::iter::successors(Some(first), |month| {
+            month.checked_add_months(Months::new(1))
+        })
+        .take_while(|month| *month < end)
+        .map(|month| {
+            let next = month + Months::new(1);
+            let first_holiday = holidays.partition_point(|holiday| holiday.date < month);
+            let next_holiday = holidays.partition_point(|holiday| holiday.date < next);
+            self.month(month, !full_year, &holidays[first_holiday..next_holiday])
+        })
+        .collect();
 
         let mut output = String::new();
-        if month.is_none() {
+        if full_year {
             let width = columns * stride - PANEL_GAP;
-            let heading = self.heading(&year.to_string(), width);
+            let heading = self.heading(&first.year().to_string(), width);
             writeln!(output, "{}\n", heading.text).unwrap();
         }
 
@@ -166,9 +182,7 @@ impl View {
             }
         }
 
-        let shows_today =
-            year == self.today.year() && month.is_none_or(|month| month == self.today.month());
-        if shows_today {
+        if (first..end).contains(&self.today) {
             let (mark, style) = self.date_mark(self.today, &holidays);
             let mut legend = Line::default();
             legend.push(mark, self.palette, style);
@@ -189,11 +203,16 @@ impl View {
                 country.name()
             )
             .unwrap();
+            let date_format = if first.year() == last.year() {
+                "%b %d"
+            } else {
+                "%b %d %Y"
+            };
             for holiday in holidays {
                 writeln!(
                     output,
                     "  {}  {}",
-                    holiday.date.format("%b %d"),
+                    holiday.date.format(date_format),
                     holiday.name
                 )
                 .unwrap();
@@ -202,17 +221,17 @@ impl View {
         output
     }
 
-    fn month(&self, year: i32, month: u32, show_year: bool, holidays: &[Holiday]) -> Vec<Line> {
+    fn month(&self, first: NaiveDate, show_year: bool, holidays: &[Holiday]) -> Vec<Line> {
+        let month = first.month();
         let name = Month::try_from(month as u8).unwrap().name();
         let title = if show_year {
-            format!("{name} {year}")
+            format!("{name} {}", first.year())
         } else {
             name.to_owned()
         };
         let date_start = self.date_column_start();
         let mut lines = vec![self.heading(&title, self.panel_width())];
 
-        let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap();
         let offset = first.weekday().days_since(self.week.days[0]) as usize;
         let mut cells = [None; 42];
         let mut used = offset;
@@ -221,7 +240,6 @@ impl View {
             used += 1;
         }
         let weeks = cells[..used.div_ceil(7) * 7].chunks_exact(7);
-
         // For any start day, assign the ISO week containing the row's or column's Thursday.
         let first_thursday = first - Days::new(offset as u64)
             + Days::new(u64::from(Weekday::Thu.days_since(self.week.days[0])));

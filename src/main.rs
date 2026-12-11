@@ -5,8 +5,8 @@ mod render;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use chrono::{Datelike, Local};
-use clap::Parser;
+use chrono::{Datelike, Local, Months, NaiveDate};
+use clap::{CommandFactory, Parser, error::ErrorKind};
 use terminal_size::{Width, terminal_size_of};
 
 use crate::holidays::Country;
@@ -27,6 +27,26 @@ struct Args {
     /// Show all months of a year (defaults to the current year)
     #[arg(short, long, num_args = 0..=1, conflicts_with_all = ["month", "month_year"], value_parser = clap::value_parser!(i32).range(1..=9999))]
     year: Option<Option<i32>>,
+
+    /// Include this many months before the selected month
+    #[arg(
+        short = 'B',
+        long,
+        value_name = "MONTHS",
+        default_value_t = 0,
+        conflicts_with = "year"
+    )]
+    before: u32,
+
+    /// Include this many months after the selected month
+    #[arg(
+        short = 'A',
+        long,
+        value_name = "MONTHS",
+        default_value_t = 0,
+        conflicts_with = "year"
+    )]
+    after: u32,
 
     /// Override the first weekday from the system locale
     #[arg(long, value_enum)]
@@ -60,12 +80,31 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     let today = Local::now().date_naive();
-    let (year, month) = match args.year {
-        Some(year) => (year.unwrap_or(today.year()), None),
-        None => (
+    let full_year = args.year.is_some();
+    let (first, last) = if let Some(year) = args.year {
+        let year = year.unwrap_or(today.year());
+        (
+            NaiveDate::from_ymd_opt(year, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(year, 12, 1).unwrap(),
+        )
+    } else {
+        let selected = NaiveDate::from_ymd_opt(
             args.month_year.unwrap_or(today.year()),
-            Some(args.month.unwrap_or(today.month())),
-        ),
+            args.month.unwrap_or(today.month()),
+            1,
+        )
+        .unwrap();
+        let first = selected.checked_sub_months(Months::new(args.before));
+        let last = selected.checked_add_months(Months::new(args.after));
+        match (first, last) {
+            (Some(first), Some(last)) if first.year() >= 1 && last.year() <= 9999 => (first, last),
+            _ => Args::command()
+                .error(
+                    ErrorKind::InvalidValue,
+                    "the requested month range must stay within years 1–9999",
+                )
+                .exit(),
+        }
     };
 
     let week = locale::week(args.week_start);
@@ -86,7 +125,7 @@ fn main() -> ExitCode {
         holidays: args.holidays,
         palette: Palette::detect(args.color),
     }
-    .render(year, month, width);
+    .render(first..=last, full_year, width);
 
     match stdout.lock().write_all(output.as_bytes()) {
         Ok(()) => ExitCode::SUCCESS,

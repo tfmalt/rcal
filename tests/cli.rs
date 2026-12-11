@@ -128,3 +128,42 @@ fn bare_year_flag_displays_all_months_and_explicit_year_is_validated() {
     assert_eq!(year.lines().next().unwrap().trim(), "2026");
     assert!(!rcal("nb_NO.UTF-8", &["--year", "0"]).status.success());
 }
+
+#[test]
+fn before_and_after_include_the_selected_month_and_cross_years() {
+    let output = calendar(
+        "nb_NO.UTF-8",
+        &[
+            "-N",
+            "-B",
+            "1",
+            "--after",
+            "1",
+            "12",
+            "2026",
+            "--holidays",
+            "no",
+        ],
+    );
+    let headings: Vec<_> = output.lines().next().unwrap().split_whitespace().collect();
+    assert_eq!(
+        headings,
+        ["November", "2026", "December", "2026", "January", "2027"]
+    );
+    assert!(output.contains("Dec 25 2026  Christmas Day"));
+    assert!(output.contains("Jan 01 2027  New Year’s Day"));
+    assert!(!output.contains("Labour Day"));
+}
+
+#[test]
+fn month_range_options_reject_invalid_counts_and_year_view() {
+    let locale = "nb_NO.UTF-8";
+    assert!(
+        !rcal(locale, &["--year", "2026", "-A", "1"])
+            .status
+            .success()
+    );
+    assert!(!rcal(locale, &["-B", "1", "1", "1"]).status.success());
+    assert!(!rcal(locale, &["-A", "1", "12", "9999"]).status.success());
+    assert!(!rcal(locale, &["--before=-1"]).status.success());
+}
