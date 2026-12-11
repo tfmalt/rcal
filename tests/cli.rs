@@ -28,6 +28,13 @@ fn weekday_order_follows_locale_and_accepts_an_override() {
 }
 
 #[test]
+fn ncal_keeps_the_empty_week_columns_before_the_first_of_a_month() {
+    let month = calendar("nb_NO.UTF-8", &["8", "2026", "--layout", "ncal"]);
+    assert_eq!(month.lines().nth(1), Some("Mo       3  10  17  24  31"));
+    assert_eq!(month.lines().nth(6), Some("Sa   1   8  15  22  29"));
+}
+
+#[test]
 fn bare_year_flag_displays_all_months_and_explicit_year_is_validated() {
     let current = calendar("nb_NO.UTF-8", &["--year"]);
     assert!(current.contains("January"));

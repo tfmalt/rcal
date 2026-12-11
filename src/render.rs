@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use chrono::{Datelike, Month, NaiveDate, Weekday};
+use clap::ValueEnum;
 use unicode_width::UnicodeWidthStr;
 
 use crate::locale::Week;
@@ -8,6 +9,12 @@ use crate::locale::Week;
 const PANEL_WIDTH: usize = 27;
 const PANEL_GAP: usize = 3;
 const TODAY_MARK: &str = "◂";
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Layout {
+    Classic,
+    Ncal,
+}
 
 #[derive(Default)]
 struct Line {
@@ -31,6 +38,7 @@ impl Line {
 pub struct View {
     pub today: NaiveDate,
     pub week: Week,
+    pub layout: Layout,
 }
 
 impl View {
@@ -97,18 +105,32 @@ impl View {
         }
         let weeks = cells[..used.div_ceil(7) * 7].chunks_exact(7);
 
-        let mut headings = Line::default();
-        for (index, day) in self.week.days.into_iter().enumerate() {
-            headings.pad_to(index * 4);
-            self.weekday(&mut headings, day);
-        }
-        lines.push(headings);
-        for week in weeks {
-            let mut line = Line::default();
-            for (column, date) in week.iter().enumerate() {
-                self.date_cell(&mut line, *date, column * 4);
+        match self.layout {
+            Layout::Classic => {
+                let mut headings = Line::default();
+                for (index, day) in self.week.days.into_iter().enumerate() {
+                    headings.pad_to(index * 4);
+                    self.weekday(&mut headings, day);
+                }
+                lines.push(headings);
+                for week in weeks {
+                    let mut line = Line::default();
+                    for (column, date) in week.iter().enumerate() {
+                        self.date_cell(&mut line, *date, column * 4);
+                    }
+                    lines.push(line);
+                }
             }
-            lines.push(line);
+            Layout::Ncal => {
+                for (index, day) in self.week.days.into_iter().enumerate() {
+                    let mut line = Line::default();
+                    self.weekday(&mut line, day);
+                    for (column, week) in weeks.clone().enumerate() {
+                        self.date_cell(&mut line, week[index], 4 + column * 4);
+                    }
+                    lines.push(line);
+                }
+            }
         }
         lines
     }

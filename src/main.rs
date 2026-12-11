@@ -9,7 +9,7 @@ use clap::Parser;
 use terminal_size::{Width, terminal_size_of};
 
 use crate::locale::WeekStart;
-use crate::render::View;
+use crate::render::{Layout, View};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -29,6 +29,10 @@ struct Args {
     /// Override the first weekday from the system locale
     #[arg(long, value_enum)]
     week_start: Option<WeekStart>,
+
+    /// Choose a classic grid or an ncal-style grid
+    #[arg(long, value_enum, default_value_t = Layout::Classic)]
+    layout: Layout,
 }
 
 fn main() -> ExitCode {
@@ -45,7 +49,12 @@ fn main() -> ExitCode {
     let week = locale::week(args.week_start);
     let stdout = io::stdout();
     let width = terminal_size_of(&stdout).map(|(Width(width), _)| usize::from(width));
-    let output = View { today, week }.render(year, month, width);
+    let output = View {
+        today,
+        week,
+        layout: args.layout,
+    }
+    .render(year, month, width);
 
     match stdout.lock().write_all(output.as_bytes()) {
         Ok(()) => ExitCode::SUCCESS,
