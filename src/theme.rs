@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::{self, IsTerminal};
 
 use clap::ValueEnum;
@@ -9,13 +10,66 @@ pub enum Color {
     Never,
 }
 
+/// Whose colors to use when color is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Theme {
+    /// rcal's own palette, tuned for dark or light backgrounds.
+    Rcal,
+    /// The terminal's 16 ANSI colors, whatever its theme assigns to them.
+    #[value(alias = "system")]
+    Terminal,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Palette {
     Plain,
-    /// The terminal's own 16 ANSI colors, which follow its theme.
-    Theme,
-    /// rcal's 24-bit colors, tuned for the terminal's background.
+    /// The terminal's own 16 ANSI colors. Themes may remap them freely
+    /// (cyan can be orange), so this is opt-in with `--theme terminal`.
+    Terminal,
+    /// rcal's palette in 24-bit color.
     TrueColor(Background),
+    /// rcal's palette mapped to the nearest xterm 256-color entries.
+    Ansi256(Background),
+}
+
+/// How many colors the terminal can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Depth {
+    TrueColor,
+    Ansi256,
+    Ansi16,
+}
+
+impl Depth {
+    fn from_level(level: supports_color::ColorLevel) -> Self {
+        if level.has_16m {
+            Self::TrueColor
+        } else if level.has_256 {
+            Self::Ansi256
+        } else {
+            Self::Ansi16
+        }
+    }
+
+    /// For the interactive view, whose stdout may be captured: ask about
+    /// stderr if it is a terminal, else go by `COLORTERM` and `TERM`.
+    #[cfg(feature = "tui")]
+    fn interactive() -> Self {
+        if io::stderr().is_terminal()
+            && let Some(level) = supports_color::on(supports_color::Stream::Stderr)
+        {
+            return Self::from_level(level);
+        }
+        if std::env::var("COLORTERM")
+            .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit"))
+        {
+            Self::TrueColor
+        } else if std::env::var("TERM").is_ok_and(|term| term.contains("256")) {
+            Self::Ansi256
+        } else {
+            Self::Ansi16
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,10 +79,10 @@ pub enum Background {
 }
 
 impl Background {
-    /// `RCAL_THEME=dark|light` wins; then the terminal's answer when one is
-    /// attached; then `COLORFGBG`; dark if nothing says otherwise.
+    /// `RCAL_BACKGROUND=dark|light` wins; then the terminal's answer when one
+    /// is attached; then `COLORFGBG`; dark if nothing says otherwise.
     pub fn detect(terminal: bool) -> Self {
-        if let Some(background) = std::env::var("RCAL_THEME")
+        if let Some(background) = std::env::var("RCAL_BACKGROUND")
             .ok()
             .as_deref()
             .and_then(Self::parse)
@@ -138,18 +192,12 @@ impl TodayStyle {
 impl Palette {
     /// Color for the interactive view, which draws on the terminal even when
     /// stdout is captured by a script.
-    pub fn detect_interactive(color: Color) -> Self {
+    pub fn detect_interactive(color: Color, theme: Theme) -> Self {
         match color {
             Color::Never => Self::Plain,
-            Color::Always => Self::TrueColor(Background::detect(true)),
             Color::Auto if std::env::var_os("NO_COLOR").is_some() => Self::Plain,
-            Color::Auto
-                if std::env::var("COLORTERM")
-                    .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit")) =>
-            {
-                Self::TrueColor(Background::detect(true))
-            }
-            Color::Auto => Self::Theme,
+            Color::Always => Self::for_theme(theme, Depth::TrueColor, true),
+            Color::Auto => Self::for_theme(theme, Depth::interactive(), true),
         }
     }
 }
@@ -192,34 +240,59 @@ pub enum Role {
 }
 
 impl Palette {
-    pub fn detect(color: Color) -> Self {
-        match color {
-            Color::Never => Self::Plain,
-            Color::Always => Self::TrueColor(Background::detect(io::stdout().is_terminal())),
-            Color::Auto
-                if io::stdout().is_terminal()
-                    && std::env::var_os("NO_COLOR").is_none()
-                    && supports_color::on(supports_color::Stream::Stdout).is_some() =>
-            {
-                Self::Theme
-            }
-            Color::Auto => Self::Plain,
+    /// Color for printed output.
+    pub fn detect(color: Color, theme: Theme) -> Self {
+        let terminal = io::stdout().is_terminal();
+        let level = supports_color::on(supports_color::Stream::Stdout).filter(|_| terminal);
+        match (color, level) {
+            (Color::Never, _) => Self::Plain,
+            (Color::Auto, _) if std::env::var_os("NO_COLOR").is_some() => Self::Plain,
+            (Color::Auto, None) => Self::Plain,
+            (Color::Auto, Some(level)) => Self::for_theme(theme, Depth::from_level(level), true),
+            // Forced color: trust the terminal with 24-bit unless it said less.
+            (Color::Always, level) => Self::for_theme(
+                theme,
+                level.map_or(Depth::TrueColor, Depth::from_level),
+                terminal,
+            ),
+        }
+    }
+
+    /// rcal's palette at the best depth the terminal has. A 16-color
+    /// terminal can't show rcal's tones, so it gets its own colors instead.
+    /// The background is only looked up when rcal's palette is used.
+    fn for_theme(theme: Theme, depth: Depth, terminal: bool) -> Self {
+        match (theme, depth) {
+            (Theme::Terminal, _) | (Theme::Rcal, Depth::Ansi16) => Self::Terminal,
+            (Theme::Rcal, Depth::TrueColor) => Self::TrueColor(Background::detect(terminal)),
+            (Theme::Rcal, Depth::Ansi256) => Self::Ansi256(Background::detect(terminal)),
         }
     }
 
     /// Background for weekend columns in the linear layout. Theme palettes
     /// have no subtle background slot, so only truecolor draws bands.
-    pub fn band(self) -> Option<&'static str> {
+    pub fn band(self) -> Option<Cow<'static, str>> {
+        let rgb = match self {
+            Self::TrueColor(background) | Self::Ansi256(background) => match background {
+                Background::Dark => "48;2;24;48;48",
+                Background::Light => "48;2;222;238;237",
+            },
+            Self::Plain | Self::Terminal => return None,
+        };
+        Some(self.depth_of(rgb))
+    }
+
+    /// Keep 24-bit codes as they are, or map them to 256 colors.
+    fn depth_of(self, rgb: &'static str) -> Cow<'static, str> {
         match self {
-            Self::TrueColor(Background::Dark) => Some("48;2;24;48;48"),
-            Self::TrueColor(Background::Light) => Some("48;2;222;238;237"),
-            Self::Plain | Self::Theme => None,
+            Self::Ansi256(_) => Cow::Owned(to_256(rgb)),
+            _ => Cow::Borrowed(rgb),
         }
     }
 
-    pub fn code(self, role: Role) -> Option<&'static str> {
-        // Theme codes use the terminal's own palette slots, so its cyan stands
-        // in for teal and already suits its background. The truecolor muted
+    pub fn code(self, role: Role) -> Option<Cow<'static, str>> {
+        // Terminal codes use the terminal's own palette slots: its cyan stands
+        // in for teal, whatever the theme makes of it. The truecolor muted
         // tones are teal: a little lighter on dark backgrounds and a little
         // darker on light ones; the accents darken on light backgrounds to
         // keep their contrast.
@@ -253,16 +326,84 @@ impl Palette {
         };
         match self {
             Self::Plain => None,
-            Self::Theme => Some(theme),
-            Self::TrueColor(Background::Dark) => Some(dark),
-            Self::TrueColor(Background::Light) => Some(light),
+            Self::Terminal => Some(Cow::Borrowed(theme)),
+            Self::TrueColor(Background::Dark) | Self::Ansi256(Background::Dark) => {
+                Some(self.depth_of(dark))
+            }
+            Self::TrueColor(Background::Light) | Self::Ansi256(Background::Light) => {
+                Some(self.depth_of(light))
+            }
         }
+    }
+}
+
+/// Replace each `38;2;r;g;b` or `48;2;r;g;b` with the nearest xterm
+/// 256-color index, keeping other attributes.
+fn to_256(code: &str) -> String {
+    let parts: Vec<&str> = code.split(';').collect();
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < parts.len() {
+        if matches!(parts[index], "38" | "48") && parts.get(index + 1) == Some(&"2") {
+            let channel = |offset: usize| parts[index + offset].parse::<u8>().unwrap_or(0);
+            let color = nearest_256(channel(2), channel(3), channel(4));
+            out.push(format!("{};5;{color}", parts[index]));
+            index += 5;
+        } else {
+            out.push(parts[index].to_owned());
+            index += 1;
+        }
+    }
+    out.join(";")
+}
+
+fn nearest_256(r: u8, g: u8, b: u8) -> u8 {
+    const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+    let distance = |(red, green, blue): (u8, u8, u8)| {
+        let d = |x: u8, y: u8| (i32::from(x) - i32::from(y)).pow(2);
+        d(red, r) + d(green, g) + d(blue, b)
+    };
+    let level = |value: u8| {
+        (0..6)
+            .min_by_key(|&i| (i32::from(LEVELS[i]) - i32::from(value)).abs())
+            .unwrap()
+    };
+    let (ri, gi, bi) = (level(r), level(g), level(b));
+    let cube = (16 + 36 * ri + 6 * gi + bi) as u8;
+    let cube_rgb = (LEVELS[ri], LEVELS[gi], LEVELS[bi]);
+    // The 24-step gray ramp 232–255 runs from 8 to 238.
+    let average = (u32::from(r) + u32::from(g) + u32::from(b)) / 3;
+    let step = ((average.saturating_sub(8) + 5) / 10).min(23) as u8;
+    let gray = (8 + 10 * step, 8 + 10 * step, 8 + 10 * step);
+    if distance(gray) < distance(cube_rgb) {
+        232 + step
+    } else {
+        cube
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rcal_colors_map_to_the_nearest_256_color_entries() {
+        assert_eq!(nearest_256(0, 0, 0), 16);
+        assert_eq!(nearest_256(255, 255, 255), 231);
+        assert_eq!(nearest_256(0, 135, 135), 30);
+        assert_eq!(nearest_256(128, 128, 128), 244);
+        assert_eq!(to_256("1;4;38;2;229;83;75"), "1;4;38;5;167");
+        assert_eq!(
+            to_256("1;38;2;27;29;34;48;2;242;184;75"),
+            "1;38;5;234;48;5;215"
+        );
+        assert_eq!(to_256("1"), "1");
+        // Teal stays teal in 256 colors.
+        let weekend = Palette::Ansi256(Background::Dark)
+            .code(Role::Weekend)
+            .unwrap();
+        assert_eq!(weekend, "38;5;109"); // #87afaf
+    }
 
     #[test]
     fn background_from_rcal_theme_and_colorfgbg() {
@@ -291,8 +432,9 @@ mod tests {
             rgb.iter().map(|channel| u32::from(*channel)).sum::<u32>()
         };
         let roles = [Role::Adjacent, Role::WeekNumber, Role::Dim, Role::Weekend];
-        let tones =
-            |background| roles.map(|role| teal(Palette::TrueColor(background).code(role).unwrap()));
+        let tones = |background| {
+            roles.map(|role| teal(&Palette::TrueColor(background).code(role).unwrap()))
+        };
         let (dark, light) = (tones(Background::Dark), tones(Background::Light));
         for ((role, dark), light) in roles.iter().zip(dark).zip(light) {
             // Lighter on dark backgrounds, darker on light ones.

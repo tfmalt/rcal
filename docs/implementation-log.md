@@ -331,3 +331,60 @@ light ones.
 - Default output (`--color auto` in a terminal) uses the theme palette, so it
   gets cyan rather than the exact teal shades. The exact shades need
   `--color always`, or interactive mode in a truecolor terminal.
+
+## 2026-12-11 · rcal's own theme by default, terminal colours on request (26.12.1109)
+
+Requested after review: Ghostty themes remap the ANSI colour names, so what
+rcal asks for as cyan shows up as orange. rcal should ship its own theme and
+offer the terminal's colours as an explicit choice.
+
+**Done**
+
+- New `--theme rcal|terminal` (with `system` as an alias for `terminal`),
+  also set by `RCAL_THEME` through clap's `env` feature. The default is `rcal`.
+- **Choosing the colour depth.** `--color` now only decides whether to use
+  colour. The palette depends on the theme and what the terminal supports:
+  - `rcal` + 24-bit → `Palette::TrueColor(background)`;
+  - `rcal` + 256 colours → new `Palette::Ansi256(background)`, which maps
+    every 24-bit code to the nearest xterm-256 entry (colour cube or grey
+    ramp);
+  - `rcal` + 16 colours → the terminal's colours, because rcal's tones can't
+    be shown;
+  - `terminal` → `Palette::Terminal` (renamed from `Theme`).
+  The depth comes from `supports-color` on stdout for printed output, and on
+  stderr (or `COLORTERM`/`TERM`) for interactive mode. `--color always` without
+  a terminal assumes 24-bit.
+- **Renamed variable.** The background override moved from `RCAL_THEME` to
+  `RCAL_BACKGROUND`, freeing `RCAL_THEME` for the theme choice. The old name
+  existed only on this branch and was never released.
+- **Background only when needed.** The background is now looked up only when
+  rcal's palette is used, so `--theme terminal` never queries the terminal.
+- **Shared code.** `Palette::code`/`band` return `Cow<str>`, since 256-colour
+  codes are computed. The TUI's SGR parser understands `38;5;n`/`48;5;n`.
+- README: colour section rewritten, with a new "Themes" subsection.
+
+**Checked**
+
+- Unit tests:
+  - the 256-colour mapping (black, white, a pure teal, mid grey, combined
+    attribute codes, and rcal's weekend teal → entry 109, `#87afaf`);
+  - the TUI parser reads 256-colour codes.
+- Integration test:
+  - `--theme terminal`, `--theme system` and `RCAL_THEME=terminal` give
+    identical ANSI output, with Saturday in `36` and no 24-bit or 256 codes;
+  - the default emits 24-bit codes;
+  - unknown theme names are rejected.
+- In a pseudo-terminal:
+  - Ghostty-like (`COLORTERM=truecolor`) → 24-bit;
+  - `TERM=xterm-256color` → 256;
+  - `TERM=xterm` → ANSI;
+  - `--theme terminal` and `RCAL_THEME=system` → ANSI;
+  - `NO_COLOR` → plain.
+- 21 unit and 28 integration tests pass with default features; 8 unit and 28
+  integration tests pass without them. clippy and rustfmt are clean.
+
+**Behaviour change**
+
+- Default output in a terminal now uses rcal's palette instead of the ANSI
+  theme colours. This reverses the original README's "terminal theme colours
+  by default", as requested. `RCAL_THEME=terminal` restores it.

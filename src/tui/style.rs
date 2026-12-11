@@ -38,11 +38,13 @@ fn style(span: &text::Span, palette: Palette) -> Style {
             _ => Style::new(),
         };
     }
-    let mut style = palette.code(span.role).map_or_else(Style::new, sgr);
+    let mut style = palette
+        .code(span.role)
+        .map_or_else(Style::new, |code| sgr(&code));
     if span.band
         && let Some(band) = palette.band()
     {
-        style = style.patch(sgr(band));
+        style = style.patch(sgr(&band));
     }
     style
 }
@@ -63,6 +65,15 @@ fn sgr(code: &str) -> Style {
             7 => style = style.add_modifier(Modifier::REVERSED),
             code @ (30..=37 | 90..=97) => style = style.fg(ansi(code % 10, code >= 90)),
             code @ (40..=47 | 100..=107) => style = style.bg(ansi(code % 10, code >= 100)),
+            kind @ (38 | 48) if parts.get(index + 1) == Some(&5) && index + 2 < parts.len() => {
+                let color = Color::Indexed(parts[index + 2]);
+                style = if kind == 38 {
+                    style.fg(color)
+                } else {
+                    style.bg(color)
+                };
+                index += 2;
+            }
             kind @ (38 | 48) if parts.get(index + 1) == Some(&2) && index + 4 < parts.len() => {
                 let color = Color::Rgb(parts[index + 2], parts[index + 3], parts[index + 4]);
                 style = if kind == 38 {
@@ -123,6 +134,13 @@ mod tests {
         assert_eq!(
             sgr("2;90"),
             Style::new().add_modifier(Modifier::DIM).fg(Color::DarkGray)
+        );
+        assert_eq!(
+            sgr("1;38;5;234;48;5;215"),
+            Style::new()
+                .add_modifier(Modifier::BOLD)
+                .fg(Color::Indexed(234))
+                .bg(Color::Indexed(215))
         );
     }
 }

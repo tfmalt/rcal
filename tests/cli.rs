@@ -11,7 +11,8 @@ fn run(env: &[(&str, &str)], args: &[&str]) -> Output {
         .env_remove("NO_COLOR")
         .env_remove("RCAL_NERD_FONT")
         .env_remove("COLORFGBG")
-        .env("RCAL_THEME", "dark")
+        .env_remove("RCAL_THEME")
+        .env("RCAL_BACKGROUND", "dark")
         .env("RCAL_TODAY", QUIET_TODAY);
     for (key, value) in env {
         command.env(key, value);
@@ -234,11 +235,11 @@ fn muted_tones_are_teal_and_follow_the_background() {
     // Saturday 6 June: weekend teal, lighter on dark and darker on light.
     let dark = theme(&[]);
     assert!(dark.contains("\x1b[38;2;128;192;189m6\x1b[0m"));
-    let light = theme(&[("RCAL_THEME", "light")]);
+    let light = theme(&[("RCAL_BACKGROUND", "light")]);
     assert!(light.contains("\x1b[38;2;24;88;86m6\x1b[0m"));
     assert!(light.contains("\x1b[38;2;38;104;102mMo\x1b[0m"));
 
-    // Without RCAL_THEME, piped output falls back to COLORFGBG.
+    // Without RCAL_BACKGROUND, piped output falls back to COLORFGBG.
     let fallback = output_of(
         Command::new(env!("CARGO_BIN_EXE_rcal"))
             .env_clear()
@@ -250,10 +251,34 @@ fn muted_tones_are_teal_and_follow_the_background() {
             .unwrap(),
     );
     assert_eq!(fallback, light);
+}
 
-    // The terminal's own palette uses its cyan for every muted tone.
-    let ansi = calendar("en_US.UTF-8", &["6", "2026"]);
-    assert!(!ansi.contains("\x1b[2m") && !ansi.contains("90m"));
+#[test]
+fn terminal_theme_uses_the_terminals_own_ansi_colors() {
+    // Themes can remap ANSI slots (cyan may be orange), so this is opt-in.
+    let args = ["6", "2026", "--color", "always"];
+    let rcal_theme = calendar("en_US.UTF-8", &args);
+    assert!(rcal_theme.contains("38;2;"));
+
+    let mut terminal = args.to_vec();
+    terminal.extend(["--theme", "terminal"]);
+    let ansi = calendar("en_US.UTF-8", &terminal);
+    assert!(!ansi.contains("38;2;") && !ansi.contains("38;5;"));
+    assert!(
+        ansi.contains("\x1b[36m6\x1b[0m"),
+        "Saturday in the terminal's cyan"
+    );
+
+    terminal.pop();
+    terminal.push("system");
+    assert_eq!(calendar("en_US.UTF-8", &terminal), ansi);
+
+    let from_env = output_of(run(
+        &[("LC_ALL", "en_US.UTF-8"), ("RCAL_THEME", "terminal")],
+        &args,
+    ));
+    assert_eq!(from_env, ansi);
+    assert!(!rcal("en_US.UTF-8", &["--theme", "sepia"]).status.success());
 }
 
 #[test]
