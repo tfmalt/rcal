@@ -224,7 +224,10 @@ pub fn cell(line: &mut Line, day: &Day, at: usize, style: TodayStyle, show_adjac
             Role::Today
         };
         let (open, close, cap_role) = match style {
-            TodayStyle::Pill => ("▐", "▌", Role::TodayCap),
+            TodayStyle::Pill | TodayStyle::Round => {
+                let (open, close) = style.caps().unwrap();
+                (open, close, Role::TodayCap)
+            }
             TodayStyle::Block => (" ", " ", number_role),
             TodayStyle::Bracket if day.holiday => ("{", "}", Role::Plain),
             TodayStyle::Bracket => ("[", "]", Role::Plain),

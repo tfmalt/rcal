@@ -230,3 +230,38 @@ Phases 0–4 are done on the `terminal-ui` branch, in four releases
   - the pill's half-block caps line up in your font;
   - the truecolor weekend band (`#24272e`) and faint greys read well;
   - theme mode's `90` (bright black) weekends are visible in your palette.
+
+## 2026-12-11 · Round pill for Nerd Fonts (26.12.1107)
+
+Requested after the main phases: when the terminal uses a Nerd Font, round
+today's pill with the semicircle glyphs instead of half blocks.
+
+**Done**
+
+- New `TodayStyle::Round`, with caps U+E0B6 and U+E0B4 (Powerline extra
+  symbols, left and right half circle). `TodayStyle::caps()` now supplies the
+  caps for both pill styles, so the grid, linear layout, legend and TUI share
+  one source.
+- Turned on by `RCAL_NERD_FONT=1` (also `true`, `yes`, `on`). A terminal can't
+  report its font, so this can't be detected automatically, and an environment
+  variable suits a setting that belongs to the terminal rather than to each
+  command. It only applies where the half-block pill would: in colour and
+  with a UTF-8 locale. Plain output keeps `[11]` and consoles keep the block.
+- README: how to turn it on.
+
+**Checked**
+
+- An integration test checks the exact escape sequence, that the visible
+  layout matches the half-block pill once the caps are removed, and that plain
+  and non-UTF-8 output ignore the setting.
+- A unit test confirms the private-use caps measure one column, as the grid
+  geometry needs.
+- Test runs clear `RCAL_NERD_FONT`, so a developer's own shell setting can't
+  change results.
+- 18 unit and 26 integration tests pass. clippy and rustfmt are clean.
+
+**Still needs a human eye**
+
+- How the semicircles look against the amber background depends on the font.
+  Nerd Font "Mono" variants fit them to one cell; with other variants they may
+  overhang slightly.

@@ -93,3 +93,19 @@ impl Line {
         text
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pill_caps_are_one_column_wide() {
+        // Nerd Font semicircles are private-use characters; the grid relies
+        // on them measuring like the half blocks they replace.
+        for cap in ["▐", "▌", "\u{e0b6}", "\u{e0b4}"] {
+            let mut line = Line::default();
+            line.push(cap, Role::TodayCap);
+            assert_eq!(line.width, 1, "{cap:?}");
+        }
+    }
+}

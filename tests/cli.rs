@@ -9,6 +9,7 @@ fn run(env: &[(&str, &str)], args: &[&str]) -> Output {
     command
         .env_remove("COLUMNS")
         .env_remove("NO_COLOR")
+        .env_remove("RCAL_NERD_FONT")
         .env("RCAL_TODAY", QUIET_TODAY);
     for (key, value) in env {
         command.env(key, value);
@@ -93,6 +94,54 @@ fn today_is_marked_without_moving_numbers() {
     ));
     let today = "\x1b[1;38;2;27;29;34;48;2;242;184;75m";
     assert!(block.contains(&format!("{today} \x1b[0m{today}11\x1b[0m{today} \x1b[0m")));
+}
+
+#[test]
+fn nerd_fonts_get_a_round_pill_in_the_same_columns() {
+    let env = |nerd: &'static str| {
+        [
+            ("LC_ALL", "nb_NO.UTF-8"),
+            ("RCAL_TODAY", "2026-12-27"),
+            ("RCAL_NERD_FONT", nerd),
+        ]
+    };
+    let args = ["--color", "always", "--holidays", "no"];
+    let round = output_of(run(&env("1"), &args));
+    assert!(round.contains(
+        "\x1b[38;2;242;184;75m\u{e0b6}\x1b[0m\x1b[1;38;2;27;29;34;48;2;242;184;75m27\x1b[0m\x1b[38;2;242;184;75m\u{e0b4}\x1b[0m"
+    ));
+
+    // Same layout as the half-block pill once the escapes and caps are removed.
+    let visible = |text: &str| -> String {
+        let mut out = String::new();
+        let mut chars = text.chars();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                chars.by_ref().find(|c| *c == 'm');
+            } else {
+                out.push(match c {
+                    '▐' | '▌' | '\u{e0b6}' | '\u{e0b4}' => ' ',
+                    c => c,
+                });
+            }
+        }
+        out
+    };
+    let half = output_of(run(&env("0"), &args));
+    assert!(half.contains('▐'));
+    assert_eq!(visible(&round), visible(&half));
+
+    // Without color or UTF-8 there is no pill to round.
+    assert!(output_of(run(&env("1"), &args[2..])).contains("[27]"));
+    let console = output_of(run(
+        &[
+            ("LC_ALL", "C"),
+            ("RCAL_TODAY", "2026-12-27"),
+            ("RCAL_NERD_FONT", "1"),
+        ],
+        &args,
+    ));
+    assert!(!console.contains('\u{e0b6}'));
 }
 
 #[test]

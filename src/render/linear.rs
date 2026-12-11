@@ -171,7 +171,7 @@ fn markers(style: TodayStyle, day: &Day) -> (&'static str, &'static str) {
         return (" ", " ");
     }
     match style {
-        TodayStyle::Pill => ("▐", "▌"),
+        TodayStyle::Pill | TodayStyle::Round => style.caps().unwrap(),
         TodayStyle::Block => (" ", " "),
         TodayStyle::Bracket if day.holiday => ("{", "}"),
         TodayStyle::Bracket => ("[", "]"),
@@ -183,7 +183,7 @@ fn cap_role(view: &View, day: &Day) -> Role {
         return Role::Cursor;
     }
     match view.today_style {
-        TodayStyle::Pill => Role::TodayCap,
+        TodayStyle::Pill | TodayStyle::Round => Role::TodayCap,
         TodayStyle::Block if day.holiday => Role::TodayHoliday,
         TodayStyle::Block => Role::Today,
         TodayStyle::Bracket => Role::Plain,
@@ -204,10 +204,7 @@ fn legend(view: &View, dates: Range<NaiveDate>, holidays: &HolidaySet) -> Vec<Li
                 &view.week,
                 holidays,
             );
-            let (left, right) = match view.today_style {
-                TodayStyle::Pill => ("▐", "▌"),
-                _ => (" ", " "),
-            };
+            let (left, right) = view.today_style.caps().unwrap_or((" ", " "));
             line.push(left, cap_role(view, &day));
             line.push(&format!("{:>2}", view.today.day()), Role::Today);
             line.push(right, cap_role(view, &day));

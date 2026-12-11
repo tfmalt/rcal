@@ -22,6 +22,8 @@ pub enum Palette {
 pub enum TodayStyle {
     /// `▐11▌`: half-block caps round off a colored background.
     Pill,
+    /// Nerd Font semicircles (U+E0B6, U+E0B4) for a fully round pill.
+    Round,
     /// ` 11 `: the gaps share the background, for consoles without half blocks.
     Block,
     /// `[11]`, with `*` after holidays and `{11}` for both, when there is no color.
@@ -32,10 +34,38 @@ impl TodayStyle {
     pub fn detect(palette: Palette) -> Self {
         match palette {
             Palette::Plain => Self::Bracket,
-            _ if unicode_terminal() => Self::Pill,
-            _ => Self::Block,
+            _ => Self::colored(),
         }
     }
+
+    fn colored() -> Self {
+        match (unicode_terminal(), nerd_font()) {
+            (true, true) => Self::Round,
+            (true, false) => Self::Pill,
+            (false, _) => Self::Block,
+        }
+    }
+
+    /// The caps either side of today's number, for the pill styles.
+    pub fn caps(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Pill => Some(("▐", "▌")),
+            // Powerline extra symbols: left and right half circle, thick.
+            Self::Round => Some(("\u{e0b6}", "\u{e0b4}")),
+            Self::Block | Self::Bracket => None,
+        }
+    }
+}
+
+/// Terminals can't report their font, so Nerd Font users opt in once in
+/// their shell profile with `RCAL_NERD_FONT=1`.
+fn nerd_font() -> bool {
+    std::env::var("RCAL_NERD_FONT").is_ok_and(|value| {
+        matches!(
+            value.to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
 }
 
 #[cfg(feature = "tui")]
@@ -45,8 +75,7 @@ impl TodayStyle {
     pub fn detect_interactive(palette: Palette) -> Self {
         match palette {
             Palette::Plain => Self::Block,
-            _ if unicode_terminal() => Self::Pill,
-            _ => Self::Block,
+            _ => Self::colored(),
         }
     }
 }
