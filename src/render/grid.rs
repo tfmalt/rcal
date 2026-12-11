@@ -94,7 +94,7 @@ impl View {
         let mut line = Line::default();
         line.pad_to(self.title_start());
         if in_year {
-            line.push(name, Role::MonthName);
+            line.push(name, Role::Title);
             return line;
         }
         line.push(&format!("{name} {}", first.year()), Role::Title);

@@ -248,7 +248,6 @@ fn unicode_terminal() -> bool {
 pub enum Role {
     Plain,
     Title,
-    MonthName,
     Dim,
     WeekdayLabel,
     WeekendLabel,
@@ -333,7 +332,6 @@ impl Palette {
         let (theme, dark, light) = match role {
             Role::Plain => return None,
             Role::Title => ("1", "1", "1"),
-            Role::MonthName => ("1;34", "1;38;2;79;142;247", "1;38;2;37;99;206"),
             Role::Dim | Role::WeekdayLabel => ("36", "38;2;94;168;166", "38;2;38;104;102"),
             Role::WeekendLabel | Role::Weekend => ("36", "38;2;128;192;189", "38;2;24;88;86"),
             Role::RedLabel | Role::RedDay => ("31", "38;2;229;83;75", "38;2;196;50;41"),

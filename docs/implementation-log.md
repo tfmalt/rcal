@@ -515,3 +515,23 @@ Every phase in `docs/terminal-ui-plan.md` is done on `terminal-ui`
 - rcal's teal palette on a light background (dark was checked in Ghostty).
 - The 256-colour fallback in a terminal without truecolor (e.g. Terminal.app).
 - The interactive view (`rcal -i`) at a few window sizes.
+
+## 2026-12-11 · Year-view month names in plain bold (26.12.1113)
+
+Reported after review: `rcal -y 2026` printed the month names in blue. That
+followed the plan (§2.2, the `MonthName` role, bold `#4f8ef7`). But after the
+switch to teal, it was the only blue in rcal's palette, and with
+`--theme terminal` it used ANSI blue, which themes can remap.
+
+**Done**
+
+- Removed the `MonthName` role. Year-view month names now use `Title` (bold in
+  the default foreground colour), like the single-month title, the year
+  heading and the holiday heading. The year grid's layout is enough to set the
+  months apart.
+
+**Checked**
+
+- Only the four month-name rows of the `year_truecolor` snapshot changed.
+- 24 unit and 34 integration tests pass with default features; 11 unit and 34
+  integration tests pass without them. clippy and rustfmt are clean.

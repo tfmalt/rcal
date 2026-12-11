@@ -128,7 +128,7 @@ Nothing shifts. A test asserts this (see Testing).
 | Role | Truecolor | Theme (ANSI) |
 |---|---|---|
 | Title | bold, default fg | `1` |
-| MonthName (year view) | `#7aa7ff` bold | `1;34` |
+| ~~MonthName (year view)~~ | removed in 26.12.1113; uses Title | — |
 | WeekdayLabel | `#5d636f` | `2` |
 | Weekend (non-rest) | `#8d95a3` | `90` |
 | RedDay | `#ff7a6e` | `31` |
