@@ -18,6 +18,7 @@ fn calendar(locale: &str, args: &[&str]) -> String {
 fn weekday_order_follows_locale_and_accepts_an_override() {
     let month = calendar("nb_NO.UTF-8", &["2", "2024"]);
     assert_eq!(month.lines().nth(1), Some("Mo  Tu  We  Th  Fr  Sa  Su"));
+    assert_eq!(month.lines().nth(2).unwrap(), "─".repeat(27));
     assert!(month.ends_with("26  27  28  29\n"));
     assert!(!month.contains('\x1b'));
 
@@ -31,8 +32,8 @@ fn weekday_order_follows_locale_and_accepts_an_override() {
 #[test]
 fn ncal_keeps_the_empty_week_columns_before_the_first_of_a_month() {
     let month = calendar("nb_NO.UTF-8", &["8", "2026", "--layout", "ncal"]);
-    assert_eq!(month.lines().nth(1), Some("Mo       3  10  17  24  31"));
-    assert_eq!(month.lines().nth(6), Some("Sa   1   8  15  22  29"));
+    assert_eq!(month.lines().nth(1), Some("Mo │       3  10  17  24  31"));
+    assert_eq!(month.lines().nth(6), Some("Sa │   1   8  15  22  29"));
 }
 
 #[test]
@@ -41,6 +42,7 @@ fn ncal_weekday_headers_keep_their_styles_in_the_left_column() {
     let monday = month.lines().nth(1).unwrap();
     let saturday = month.lines().nth(6).unwrap();
     assert!(monday.starts_with("\x1b[1;38;2;67;123;203mMo\x1b[0m"));
+    assert!(monday.contains("\x1b[2m│\x1b[0m"));
     assert!(saturday.starts_with("\x1b[1;38;2;34;139;139mSa\x1b[0m"));
     assert!(saturday.contains("\x1b[38;2;34;139;139m3\x1b[0m"));
 }
@@ -63,14 +65,22 @@ fn iso_week_numbers_follow_the_week_axis_across_new_year() {
     let classic = calendar("nb_NO.UTF-8", &["1", "2021", "-w"]);
     assert_eq!(
         classic.lines().nth(1),
-        Some("Wk  Mo  Tu  We  Th  Fr  Sa  Su")
+        Some("Wk │  Mo  Tu  We  Th  Fr  Sa  Su")
     );
-    assert!(classic.lines().nth(2).unwrap().starts_with("53 "));
-    assert!(classic.lines().nth(3).unwrap().starts_with("01 "));
+    assert_eq!(
+        classic.lines().nth(2).unwrap(),
+        format!("───┼{}", "─".repeat(29))
+    );
+    assert!(classic.lines().nth(3).unwrap().starts_with("53 │"));
+    assert!(classic.lines().nth(4).unwrap().starts_with("01 │"));
 
     let ncal = calendar("nb_NO.UTF-8", &["1", "2021", "-N", "--week"]);
-    assert_eq!(ncal.lines().nth(1), Some("Wk  53  01  02  03  04"));
-    assert!(ncal.lines().nth(2).unwrap().starts_with("Mo       4"));
+    assert_eq!(ncal.lines().nth(1), Some("Wk │  53  01  02  03  04"));
+    assert_eq!(
+        ncal.lines().nth(2).unwrap(),
+        format!("───┼{}", "─".repeat(21))
+    );
+    assert!(ncal.lines().nth(3).unwrap().starts_with("Mo │       4"));
 }
 
 #[test]
@@ -79,7 +89,7 @@ fn sunday_start_uses_the_week_of_thursday_with_contrast_color() {
     assert!(
         month
             .lines()
-            .nth(2)
+            .nth(3)
             .unwrap()
             .starts_with("\x1b[1;38;2;173;110;25m01\x1b[0m")
     );

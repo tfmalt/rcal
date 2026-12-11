@@ -36,6 +36,7 @@ are checked in that order.
 Use `-w` (`--week`) to show ISO week numbers to the left of the classic grid
 or above the week columns in ncal. Each number follows the ISO week containing
 the displayed week’s Thursday, even when the grid starts on a different day.
+Thin dividers separate headers from dates in both layouts, even without color.
 
 By default, `rcal` uses your terminal’s ANSI theme colors. Today is highlighted
 by reversing the foreground and background.

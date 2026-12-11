@@ -8,9 +8,10 @@ use unicode_width::UnicodeWidthStr;
 use crate::holidays::{Country, Holiday};
 use crate::locale::Week;
 
-const PANEL_WIDTH: usize = 27;
 const PANEL_GAP: usize = 3;
 const CELL_WIDTH: usize = 4;
+const DIVIDER_COLUMN: usize = 3;
+const ROW_HEADER_WIDTH: usize = DIVIDER_COLUMN + 3;
 const TODAY_MARK: &str = "◂";
 const HOLIDAY_MARK: &str = "◦";
 const TODAY_HOLIDAY_MARK: &str = "⟐";
@@ -39,6 +40,7 @@ pub enum Palette {
 enum Style {
     Plain,
     Heading,
+    Divider,
     WeekNumber,
     WeekendHeading,
     Weekend,
@@ -68,6 +70,7 @@ impl Palette {
         let (theme, rgb) = match style {
             Style::Plain => return None,
             Style::Heading => ("1;34", "1;38;2;67;123;203"),
+            Style::Divider => ("2", "2"),
             Style::WeekNumber => ("1;33", "1;38;2;173;110;25"),
             Style::WeekendHeading => ("1;36", "1;38;2;34;139;139"),
             Style::Weekend => ("36", "38;2;34;139;139"),
@@ -124,7 +127,7 @@ impl View {
         if let Some(month) = month {
             holidays.retain(|holiday| holiday.date.month() == month);
         }
-        let panel_width = PANEL_WIDTH + self.week_column_width();
+        let panel_width = self.panel_width();
         let stride = panel_width + PANEL_GAP;
         let columns = if month.is_some() {
             1
@@ -204,8 +207,8 @@ impl View {
         } else {
             name.to_owned()
         };
-        let week_column = self.week_column_width();
-        let mut lines = vec![self.heading(&title, PANEL_WIDTH + week_column)];
+        let date_start = self.date_column_start();
+        let mut lines = vec![self.heading(&title, self.panel_width())];
 
         let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap();
         let offset = first.weekday().days_since(self.week.days[0]) as usize;
@@ -230,19 +233,22 @@ impl View {
                 let mut headings = Line::default();
                 if self.show_weeks {
                     headings.push("Wk", self.palette, Style::WeekNumber);
+                    self.vertical_divider(&mut headings);
                 }
                 for (index, day) in self.week.days.into_iter().enumerate() {
-                    headings.pad_to(week_column + index * CELL_WIDTH);
+                    headings.pad_to(date_start + index * CELL_WIDTH);
                     self.weekday(&mut headings, day);
                 }
                 lines.push(headings);
+                lines.push(self.horizontal_divider(self.panel_width(), self.show_weeks));
                 for (index, week) in weeks.enumerate() {
                     let mut line = Line::default();
                     if self.show_weeks {
                         line.push(&week_number(index), self.palette, Style::WeekNumber);
+                        self.vertical_divider(&mut line);
                     }
                     for (column, date) in week.iter().enumerate() {
-                        let start = week_column + column * CELL_WIDTH;
+                        let start = date_start + column * CELL_WIDTH;
                         self.date_cell(&mut line, *date, start, holidays);
                     }
                     lines.push(line);
@@ -252,17 +258,21 @@ impl View {
                 if self.show_weeks {
                     let mut headings = Line::default();
                     headings.push("Wk", self.palette, Style::WeekNumber);
+                    self.vertical_divider(&mut headings);
                     for column in 0..weeks.len() {
-                        headings.pad_to((column + 1) * CELL_WIDTH);
+                        headings.pad_to(date_start + column * CELL_WIDTH);
                         headings.push(&week_number(column), self.palette, Style::WeekNumber);
                     }
                     lines.push(headings);
+                    let grid_width = date_start + weeks.len() * CELL_WIDTH - 1;
+                    lines.push(self.horizontal_divider(grid_width, true));
                 }
                 for (index, day) in self.week.days.into_iter().enumerate() {
                     let mut line = Line::default();
                     self.weekday(&mut line, day);
+                    self.vertical_divider(&mut line);
                     for (column, week) in weeks.clone().enumerate() {
-                        let start = (column + 1) * CELL_WIDTH;
+                        let start = date_start + column * CELL_WIDTH;
                         self.date_cell(&mut line, week[index], start, holidays);
                     }
                     lines.push(line);
@@ -272,12 +282,38 @@ impl View {
         lines
     }
 
-    fn week_column_width(&self) -> usize {
-        if self.show_weeks && matches!(self.layout, Layout::Classic) {
-            CELL_WIDTH
+    fn date_column_start(&self) -> usize {
+        if self.show_weeks || matches!(self.layout, Layout::Ncal) {
+            ROW_HEADER_WIDTH
         } else {
             0
         }
+    }
+
+    fn panel_width(&self) -> usize {
+        let max_date_columns = match self.layout {
+            Layout::Classic => 7,
+            Layout::Ncal => 6,
+        };
+        self.date_column_start() + max_date_columns * CELL_WIDTH - 1
+    }
+
+    fn vertical_divider(&self, line: &mut Line) {
+        line.pad_to(DIVIDER_COLUMN);
+        line.push("│", self.palette, Style::Divider);
+    }
+
+    fn horizontal_divider(&self, width: usize, crosses_vertical: bool) -> Line {
+        let rule = if crosses_vertical {
+            let left = "─".repeat(DIVIDER_COLUMN);
+            let right = "─".repeat(width - DIVIDER_COLUMN - 1);
+            format!("{left}┼{right}")
+        } else {
+            "─".repeat(width)
+        };
+        let mut line = Line::default();
+        line.push(&rule, self.palette, Style::Divider);
+        line
     }
 
     fn heading(&self, title: &str, width: usize) -> Line {
