@@ -1,6 +1,6 @@
 [package]
 name = "rcal"
-version = "26.12.1112"
+version = "26.12.1113"
 edition = "2024"
 description = "A modern terminal calendar"
 license = "MIT"
