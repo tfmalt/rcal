@@ -32,6 +32,10 @@ struct Args {
     #[arg(long, value_enum)]
     week_start: Option<WeekStart>,
 
+    /// Show ISO week numbers
+    #[arg(short, long)]
+    week: bool,
+
     /// Choose a classic grid or an ncal-style grid
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
     layout: Layout,
@@ -77,6 +81,7 @@ fn main() -> ExitCode {
     let output = View {
         today,
         week,
+        show_weeks: args.week,
         layout,
         holidays: args.holidays,
         palette: Palette::detect(args.color),

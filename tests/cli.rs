@@ -59,6 +59,33 @@ fn layout_shortcuts_match_long_options_and_cannot_be_combined() {
 }
 
 #[test]
+fn iso_week_numbers_follow_the_week_axis_across_new_year() {
+    let classic = calendar("nb_NO.UTF-8", &["1", "2021", "-w"]);
+    assert_eq!(
+        classic.lines().nth(1),
+        Some("Wk  Mo  Tu  We  Th  Fr  Sa  Su")
+    );
+    assert!(classic.lines().nth(2).unwrap().starts_with("53 "));
+    assert!(classic.lines().nth(3).unwrap().starts_with("01 "));
+
+    let ncal = calendar("nb_NO.UTF-8", &["1", "2021", "-N", "--week"]);
+    assert_eq!(ncal.lines().nth(1), Some("Wk  53  01  02  03  04"));
+    assert!(ncal.lines().nth(2).unwrap().starts_with("Mo       4"));
+}
+
+#[test]
+fn sunday_start_uses_the_week_of_thursday_with_contrast_color() {
+    let month = calendar("en_US.UTF-8", &["1", "2023", "--week", "--color", "always"]);
+    assert!(
+        month
+            .lines()
+            .nth(2)
+            .unwrap()
+            .starts_with("\x1b[1;38;2;173;110;25m01\x1b[0m")
+    );
+}
+
+#[test]
 fn overlapping_norwegian_holidays_are_both_listed() {
     let month = calendar("nb_NO.UTF-8", &["5", "2027", "--holidays", "no"]);
     assert!(

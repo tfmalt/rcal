@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::io::{self, IsTerminal};
 
-use chrono::{Datelike, Month, NaiveDate, Weekday};
+use chrono::{Datelike, Days, Month, NaiveDate, Weekday};
 use clap::ValueEnum;
 use unicode_width::UnicodeWidthStr;
 
@@ -10,6 +10,7 @@ use crate::locale::Week;
 
 const PANEL_WIDTH: usize = 27;
 const PANEL_GAP: usize = 3;
+const CELL_WIDTH: usize = 4;
 const TODAY_MARK: &str = "◂";
 const HOLIDAY_MARK: &str = "◦";
 const TODAY_HOLIDAY_MARK: &str = "⟐";
@@ -38,6 +39,7 @@ pub enum Palette {
 enum Style {
     Plain,
     Heading,
+    WeekNumber,
     WeekendHeading,
     Weekend,
     Today,
@@ -66,6 +68,7 @@ impl Palette {
         let (theme, rgb) = match style {
             Style::Plain => return None,
             Style::Heading => ("1;34", "1;38;2;67;123;203"),
+            Style::WeekNumber => ("1;33", "1;38;2;173;110;25"),
             Style::WeekendHeading => ("1;36", "1;38;2;34;139;139"),
             Style::Weekend => ("36", "38;2;34;139;139"),
             Style::Today => ("1;7", "1;38;2;19;27;39;48;2;112;215;239"),
@@ -107,6 +110,7 @@ impl Line {
 pub struct View {
     pub today: NaiveDate,
     pub week: Week,
+    pub show_weeks: bool,
     pub layout: Layout,
     pub holidays: Option<Country>,
     pub palette: Palette,
@@ -120,10 +124,12 @@ impl View {
         if let Some(month) = month {
             holidays.retain(|holiday| holiday.date.month() == month);
         }
+        let panel_width = PANEL_WIDTH + self.week_column_width();
+        let stride = panel_width + PANEL_GAP;
         let columns = if month.is_some() {
             1
         } else {
-            ((width.unwrap_or(96) + PANEL_GAP) / (PANEL_WIDTH + PANEL_GAP)).clamp(1, 3)
+            width.map_or(3, |width| ((width + PANEL_GAP) / stride).clamp(1, 3))
         };
         let months = month.map_or(1..=12, |month| month..=month);
         let panels: Vec<_> = months
@@ -132,7 +138,7 @@ impl View {
 
         let mut output = String::new();
         if month.is_none() {
-            let width = columns * (PANEL_WIDTH + PANEL_GAP) - PANEL_GAP;
+            let width = columns * stride - PANEL_GAP;
             let heading = self.heading(&year.to_string(), width);
             writeln!(output, "{}\n", heading.text).unwrap();
         }
@@ -146,7 +152,7 @@ impl View {
                 let mut line = Line::default();
                 for (column, panel) in row.iter().enumerate() {
                     if let Some(part) = panel.get(line_index) {
-                        line.pad_to(column * (PANEL_WIDTH + PANEL_GAP));
+                        line.pad_to(column * stride);
                         line.text.push_str(&part.text);
                         line.width += part.width;
                     }
@@ -198,7 +204,8 @@ impl View {
         } else {
             name.to_owned()
         };
-        let mut lines = vec![self.heading(&title, PANEL_WIDTH)];
+        let week_column = self.week_column_width();
+        let mut lines = vec![self.heading(&title, PANEL_WIDTH + week_column)];
 
         let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap();
         let offset = first.weekday().days_since(self.week.days[0]) as usize;
@@ -210,34 +217,67 @@ impl View {
         }
         let weeks = cells[..used.div_ceil(7) * 7].chunks_exact(7);
 
+        // For any start day, assign the ISO week containing the row's or column's Thursday.
+        let first_thursday = first - Days::new(offset as u64)
+            + Days::new(u64::from(Weekday::Thu.days_since(self.week.days[0])));
+        let week_number = |index: usize| {
+            let thursday = first_thursday + Days::new(index as u64 * 7);
+            format!("{:02}", thursday.iso_week().week())
+        };
+
         match self.layout {
             Layout::Classic => {
                 let mut headings = Line::default();
+                if self.show_weeks {
+                    headings.push("Wk", self.palette, Style::WeekNumber);
+                }
                 for (index, day) in self.week.days.into_iter().enumerate() {
-                    headings.pad_to(index * 4);
+                    headings.pad_to(week_column + index * CELL_WIDTH);
                     self.weekday(&mut headings, day);
                 }
                 lines.push(headings);
-                for week in weeks {
+                for (index, week) in weeks.enumerate() {
                     let mut line = Line::default();
+                    if self.show_weeks {
+                        line.push(&week_number(index), self.palette, Style::WeekNumber);
+                    }
                     for (column, date) in week.iter().enumerate() {
-                        self.date_cell(&mut line, *date, column * 4, holidays);
+                        let start = week_column + column * CELL_WIDTH;
+                        self.date_cell(&mut line, *date, start, holidays);
                     }
                     lines.push(line);
                 }
             }
             Layout::Ncal => {
+                if self.show_weeks {
+                    let mut headings = Line::default();
+                    headings.push("Wk", self.palette, Style::WeekNumber);
+                    for column in 0..weeks.len() {
+                        headings.pad_to((column + 1) * CELL_WIDTH);
+                        headings.push(&week_number(column), self.palette, Style::WeekNumber);
+                    }
+                    lines.push(headings);
+                }
                 for (index, day) in self.week.days.into_iter().enumerate() {
                     let mut line = Line::default();
                     self.weekday(&mut line, day);
                     for (column, week) in weeks.clone().enumerate() {
-                        self.date_cell(&mut line, week[index], 4 + column * 4, holidays);
+                        let start = (column + 1) * CELL_WIDTH;
+                        self.date_cell(&mut line, week[index], start, holidays);
                     }
                     lines.push(line);
                 }
             }
         }
         lines
+    }
+
+    fn week_column_width(&self) -> usize {
+        if self.show_weeks && matches!(self.layout, Layout::Classic) {
+            CELL_WIDTH
+        } else {
+            0
+        }
     }
 
     fn heading(&self, title: &str, width: usize) -> Line {

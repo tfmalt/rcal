@@ -19,6 +19,7 @@ rcal --year                        # Current year
 rcal --year 2026                   # All of 2026
 rcal -N                            # ncal layout: weekdays down the left
 rcal -C                            # Classic layout: weekdays across the top
+rcal -w                            # Show ISO week numbers
 rcal --week-start sunday           # Override the locale's first weekday
 rcal 5 2027 --holidays norway      # Mark and list Norwegian holidays in May
 ```
@@ -31,6 +32,10 @@ depending on terminal width. The locale
 determines the first weekday and which days count as the weekend; month and
 weekday labels are in English. On a POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG`
 are checked in that order.
+
+Use `-w` (`--week`) to show ISO week numbers to the left of the classic grid
+or above the week columns in ncal. Each number follows the ISO week containing
+the displayed week’s Thursday, even when the grid starts on a different day.
 
 By default, `rcal` uses your terminal’s ANSI theme colors. Today is highlighted
 by reversing the foreground and background.
