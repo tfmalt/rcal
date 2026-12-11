@@ -36,6 +36,14 @@ struct Args {
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
     layout: Layout,
 
+    /// Use the ncal layout (same as --layout ncal)
+    #[arg(short = 'N', conflicts_with_all = ["classic", "layout"])]
+    ncal: bool,
+
+    /// Use the classic layout (same as --layout classic)
+    #[arg(short = 'C', conflicts_with = "layout")]
+    classic: bool,
+
     /// Mark and list named public holidays for a country
     #[arg(long, value_enum)]
     holidays: Option<Country>,
@@ -57,12 +65,19 @@ fn main() -> ExitCode {
     };
 
     let week = locale::week(args.week_start);
+    let layout = if args.ncal {
+        Layout::Ncal
+    } else if args.classic {
+        Layout::Classic
+    } else {
+        args.layout
+    };
     let stdout = io::stdout();
     let width = terminal_size_of(&stdout).map(|(Width(width), _)| usize::from(width));
     let output = View {
         today,
         week,
-        layout: args.layout,
+        layout,
         holidays: args.holidays,
         palette: Palette::detect(args.color),
     }

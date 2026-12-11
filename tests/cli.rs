@@ -36,6 +36,19 @@ fn ncal_keeps_the_empty_week_columns_before_the_first_of_a_month() {
 }
 
 #[test]
+fn layout_shortcuts_match_long_options_and_cannot_be_combined() {
+    let locale = "nb_NO.UTF-8";
+    for (short, layout) in [("-N", "ncal"), ("-C", "classic")] {
+        assert_eq!(
+            calendar(locale, &["8", "2026", short]),
+            calendar(locale, &["8", "2026", "--layout", layout]),
+        );
+        assert!(!rcal(locale, &[short, "--layout", layout]).status.success());
+    }
+    assert!(!rcal(locale, &["-NC"]).status.success());
+}
+
+#[test]
 fn overlapping_norwegian_holidays_are_both_listed() {
     let month = calendar("nb_NO.UTF-8", &["5", "2027", "--holidays", "no"]);
     assert!(
