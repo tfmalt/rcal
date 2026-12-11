@@ -1,3 +1,4 @@
+mod holidays;
 mod locale;
 mod render;
 
@@ -8,6 +9,7 @@ use chrono::{Datelike, Local};
 use clap::Parser;
 use terminal_size::{Width, terminal_size_of};
 
+use crate::holidays::Country;
 use crate::locale::WeekStart;
 use crate::render::{Color, Layout, Palette, View};
 
@@ -34,6 +36,10 @@ struct Args {
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
     layout: Layout,
 
+    /// Mark and list named public holidays for a country
+    #[arg(long, value_enum)]
+    holidays: Option<Country>,
+
     /// Control ANSI color output
     #[arg(long, value_enum, default_value_t = Color::Auto)]
     color: Color,
@@ -57,6 +63,7 @@ fn main() -> ExitCode {
         today,
         week,
         layout: args.layout,
+        holidays: args.holidays,
         palette: Palette::detect(args.color),
     }
     .render(year, month, width);

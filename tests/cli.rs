@@ -36,6 +36,19 @@ fn ncal_keeps_the_empty_week_columns_before_the_first_of_a_month() {
 }
 
 #[test]
+fn overlapping_norwegian_holidays_are_both_listed() {
+    let month = calendar("nb_NO.UTF-8", &["5", "2027", "--holidays", "no"]);
+    assert!(
+        month
+            .lines()
+            .any(|line| line.starts_with("17◦ ") || line.starts_with("17⟐ "))
+    );
+    assert!(month.contains("May 17  Constitution Day\n"));
+    assert!(month.contains("May 17  Whit Monday\n"));
+    assert!(!month.contains("Easter Monday"));
+}
+
+#[test]
 fn bare_year_flag_displays_all_months_and_explicit_year_is_validated() {
     let current = calendar("nb_NO.UTF-8", &["--year"]);
     assert!(current.contains("January"));

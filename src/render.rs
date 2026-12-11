@@ -5,11 +5,14 @@ use chrono::{Datelike, Month, NaiveDate, Weekday};
 use clap::ValueEnum;
 use unicode_width::UnicodeWidthStr;
 
+use crate::holidays::{Country, Holiday};
 use crate::locale::Week;
 
 const PANEL_WIDTH: usize = 27;
 const PANEL_GAP: usize = 3;
 const TODAY_MARK: &str = "◂";
+const HOLIDAY_MARK: &str = "◦";
+const TODAY_HOLIDAY_MARK: &str = "⟐";
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Layout {
@@ -39,6 +42,8 @@ enum Style {
     Weekday,
     Weekend,
     Today,
+    Holiday,
+    TodayHoliday,
 }
 
 impl Palette {
@@ -68,6 +73,12 @@ impl Palette {
                 "1;7",
                 "1;38;5;16;48;5;81",
                 "1;38;2;19;27;39;48;2;112;215;239",
+            ),
+            Style::Holiday => ("1;35", "1;38;5;132", "1;38;2;194;72;131"),
+            Style::TodayHoliday => (
+                "1;35;7",
+                "1;38;5;16;48;5;218",
+                "1;38;2;41;19;35;48;2;247;163;203",
             ),
         };
         match self {
@@ -107,11 +118,18 @@ pub struct View {
     pub today: NaiveDate,
     pub week: Week,
     pub layout: Layout,
+    pub holidays: Option<Country>,
     pub palette: Palette,
 }
 
 impl View {
     pub fn render(&self, year: i32, month: Option<u32>, width: Option<usize>) -> String {
+        let mut holidays = self
+            .holidays
+            .map_or_else(Vec::new, |country| country.holidays(year));
+        if let Some(month) = month {
+            holidays.retain(|holiday| holiday.date.month() == month);
+        }
         let columns = if month.is_some() {
             1
         } else {
@@ -119,7 +137,7 @@ impl View {
         };
         let months = month.map_or(1..=12, |month| month..=month);
         let panels: Vec<_> = months
-            .map(|number| self.month(year, number, month.is_some()))
+            .map(|number| self.month(year, number, month.is_some(), &holidays))
             .collect();
 
         let mut output = String::new();
@@ -150,14 +168,40 @@ impl View {
         let shows_today =
             year == self.today.year() && month.is_none_or(|month| month == self.today.month());
         if shows_today {
+            let (mark, style) = self.date_mark(self.today, &holidays);
             let mut legend = Line::default();
-            legend.push(TODAY_MARK, self.palette, Style::Today);
-            writeln!(output, "\n{} Today", legend.text).unwrap();
+            legend.push(mark, self.palette, style);
+            let meaning = if mark == TODAY_HOLIDAY_MARK {
+                "Today and holiday"
+            } else {
+                "Today"
+            };
+            writeln!(output, "\n{} {meaning}", legend.text).unwrap();
+        }
+        if let Some(country) = self.holidays.filter(|_| !holidays.is_empty()) {
+            let mut legend = Line::default();
+            legend.push(HOLIDAY_MARK, self.palette, Style::Holiday);
+            writeln!(
+                output,
+                "\n{} Public holidays · {}",
+                legend.text,
+                country.name()
+            )
+            .unwrap();
+            for holiday in holidays {
+                writeln!(
+                    output,
+                    "  {}  {}",
+                    holiday.date.format("%b %d"),
+                    holiday.name
+                )
+                .unwrap();
+            }
         }
         output
     }
 
-    fn month(&self, year: i32, month: u32, show_year: bool) -> Vec<Line> {
+    fn month(&self, year: i32, month: u32, show_year: bool, holidays: &[Holiday]) -> Vec<Line> {
         let name = Month::try_from(month as u8).unwrap().name();
         let title = if show_year {
             format!("{name} {year}")
@@ -187,7 +231,7 @@ impl View {
                 for week in weeks {
                     let mut line = Line::default();
                     for (column, date) in week.iter().enumerate() {
-                        self.date_cell(&mut line, *date, column * 4);
+                        self.date_cell(&mut line, *date, column * 4, holidays);
                     }
                     lines.push(line);
                 }
@@ -197,7 +241,7 @@ impl View {
                     let mut line = Line::default();
                     self.weekday(&mut line, day);
                     for (column, week) in weeks.clone().enumerate() {
-                        self.date_cell(&mut line, week[index], 4 + column * 4);
+                        self.date_cell(&mut line, week[index], 4 + column * 4, holidays);
                     }
                     lines.push(line);
                 }
@@ -223,22 +267,29 @@ impl View {
         line.push(label, self.palette, style);
     }
 
-    fn date_cell(&self, line: &mut Line, date: Option<NaiveDate>, column: usize) {
+    fn date_cell(
+        &self,
+        line: &mut Line,
+        date: Option<NaiveDate>,
+        column: usize,
+        holidays: &[Holiday],
+    ) {
         if let Some(date) = date {
             let number = date.day().to_string();
-            let (mark, style) = self.date_mark(date);
+            let (mark, style) = self.date_mark(date, holidays);
             line.pad_to(column + 2 - number.len());
             line.push(&format!("{number}{mark}"), self.palette, style);
         }
     }
 
-    fn date_mark(&self, date: NaiveDate) -> (&'static str, Style) {
-        if date == self.today {
-            (TODAY_MARK, Style::Today)
-        } else if self.week.is_weekend(date.weekday()) {
-            ("", Style::Weekend)
-        } else {
-            ("", Style::Plain)
+    fn date_mark(&self, date: NaiveDate, holidays: &[Holiday]) -> (&'static str, Style) {
+        let is_holiday = holidays.iter().any(|holiday| holiday.date == date);
+        match (date == self.today, is_holiday) {
+            (true, true) => (TODAY_HOLIDAY_MARK, Style::TodayHoliday),
+            (true, false) => (TODAY_MARK, Style::Today),
+            (false, true) => (HOLIDAY_MARK, Style::Holiday),
+            (false, false) if self.week.is_weekend(date.weekday()) => ("", Style::Weekend),
+            (false, false) => ("", Style::Plain),
         }
     }
 }
