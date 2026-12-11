@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "rcal"
-version = "26.12.1111"
+version = "26.12.1112"
 dependencies = [
  "chrono",
  "clap",
