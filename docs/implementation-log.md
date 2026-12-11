@@ -210,3 +210,23 @@ the plan.
   in half at the top.
 - Holidays that the TUI loads for neighbouring years are left out of the
   linear legend's count. `linear_lines` builds its own set for the year shown.
+
+## 2026-12-11 · Status
+
+Phases 0–4 are done on the `terminal-ui` branch, in four releases
+(26.12.1103 to 26.12.1106). The branch hasn't been pushed or merged.
+
+**Not done**
+
+- Phase 5 (polish) is optional in the plan and waits for user feedback:
+  `--today-style`, a config file, a light-background palette, shell completions
+  and a man page.
+
+**Still needs a human eye**
+
+- Colours were checked as escape sequences and ratatui buffers, not by
+  looking at a real terminal. Before merging, try a dark and a light theme and
+  check:
+  - the pill's half-block caps line up in your font;
+  - the truecolor weekend band (`#24272e`) and faint greys read well;
+  - theme mode's `90` (bright black) weekends are visible in your palette.
