@@ -475,6 +475,85 @@ fn before_and_after_include_the_selected_month_and_cross_years() {
 }
 
 #[test]
+fn month_range_uses_as_many_columns_as_fit() {
+    let args = ["1", "2026", "-A", "4"];
+    for (width, today, first_row, next_month) in [
+        (
+            "117",
+            QUIET_TODAY,
+            "January 2026 February 2026 March 2026 April 2026",
+            "May",
+        ),
+        (
+            "116",
+            QUIET_TODAY,
+            "January 2026 February 2026 March 2026",
+            "April",
+        ),
+        // The closing bracket on Saturday extends April's right edge by one.
+        (
+            "117",
+            "2026-04-11",
+            "January 2026 February 2026 March 2026",
+            "April",
+        ),
+        ("56", QUIET_TODAY, "January 2026", "February"),
+    ] {
+        let output = output_of(run(
+            &[
+                ("LC_ALL", "en_US.UTF-8"),
+                ("COLUMNS", width),
+                ("RCAL_TODAY", today),
+            ],
+            &args,
+        ));
+        let mut rows = output.split("\n\n");
+        let first = rows.next().unwrap();
+        assert_eq!(
+            first
+                .lines()
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>(),
+            first_row.split_whitespace().collect::<Vec<_>>(),
+        );
+        assert!(rows.next().unwrap().trim_start().starts_with(next_month));
+        let width: usize = width.parse().unwrap();
+        assert!(output.lines().all(|line| line.len() <= width));
+    }
+}
+
+#[test]
+fn explicit_columns_override_terminal_width() {
+    let args = ["1", "2026", "-A", "4", "--columns", "3"];
+    for width in ["40", "200"] {
+        let output = output_of(run(&[("LC_ALL", "en_US.UTF-8"), ("COLUMNS", width)], &args));
+        let headings: Vec<_> = output
+            .split("\n\n")
+            .map(|row| {
+                row.lines()
+                    .next()
+                    .unwrap()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                vec!["January", "2026", "February", "2026", "March", "2026"],
+                vec!["April", "2026", "May", "2026"],
+            ],
+        );
+    }
+    assert_eq!(
+        rcal("en_US.UTF-8", &["--columns", "0"]).status.code(),
+        Some(2)
+    );
+}
+
+#[test]
 fn month_range_options_reject_invalid_counts_and_year_view() {
     let locale = "nb_NO.UTF-8";
     assert!(

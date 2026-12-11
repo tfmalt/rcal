@@ -3,6 +3,7 @@ mod grid;
 mod linear;
 
 use std::fmt::Write as _;
+use std::num::NonZeroUsize;
 use std::ops::RangeInclusive;
 
 use chrono::{Datelike, Months, NaiveDate};
@@ -46,6 +47,8 @@ pub struct Target {
     pub width: Option<usize>,
     /// Whether stdout is a terminal; piped output never falls back.
     pub terminal: bool,
+    /// An explicit number of month panels per row overrides the width.
+    pub columns: Option<NonZeroUsize>,
 }
 
 impl View {
@@ -76,7 +79,7 @@ impl View {
                     } else {
                         Density::Comfortable
                     };
-                    grid.grid(&month_list, full_year, density, target.width, &holidays)
+                    grid.grid(&month_list, full_year, density, target, &holidays)
                 }
                 _ => linear::render(self, &month_list, first..end, &holidays),
             }
@@ -86,7 +89,7 @@ impl View {
             } else {
                 Density::Comfortable
             };
-            self.grid(&month_list, full_year, density, target.width, &holidays)
+            self.grid(&month_list, full_year, density, target, &holidays)
         };
 
         lines.extend(footer::render(self, first..end, &holidays));
@@ -116,7 +119,12 @@ impl View {
     pub fn year_lines(&self, year: i32, width: usize, holidays: &HolidaySet) -> Vec<Line> {
         let first = NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
         let months = linear::months(first, first + Months::new(12));
-        let mut lines = self.grid(&months, true, Density::Compact, Some(width), holidays);
+        let target = Target {
+            width: Some(width),
+            terminal: true,
+            columns: None,
+        };
+        let mut lines = self.grid(&months, true, Density::Compact, &target, holidays);
         lines.drain(..2); // The caller shows the year in its frame.
         lines
     }
@@ -133,26 +141,42 @@ impl View {
             .then(|| linear::render(self, &months, first..end, &holidays))
     }
 
-    /// Month panels in rows of up to three, as wide as the terminal allows.
+    /// Month panels arranged in rows, using the target's width or column override.
     fn grid(
         &self,
         months: &[NaiveDate],
         full_year: bool,
         density: Density,
-        width: Option<usize>,
+        target: &Target,
         holidays: &HolidaySet,
     ) -> Vec<Line> {
         let panel_width = self.panel_width(density);
         let stride = panel_width + PANEL_GAP;
-        let columns = if months.len() == 1 {
-            1
-        } else {
-            width.map_or(3, |width| ((width + PANEL_GAP) / stride).clamp(1, 3))
-        };
         let panels: Vec<_> = months
             .iter()
             .map(|month| self.month(*month, full_year, density, holidays))
             .collect();
+        let columns = match (target.columns, target.width) {
+            (Some(columns), _) => columns.get().min(months.len()),
+            (None, None) => 3.min(months.len()),
+            (None, Some(width)) => {
+                let fitting = 1 + width.saturating_sub(panel_width) / stride;
+                let limit = if full_year { 3 } else { months.len() };
+                // A marker can extend past the nominal width of the last panel.
+                (2..=fitting.min(limit))
+                    .rev()
+                    .find(|&columns| {
+                        panels.chunks(columns).all(|row| {
+                            let offset = (row.len() - 1) * stride;
+                            row.last()
+                                .unwrap()
+                                .iter()
+                                .all(|line| offset + line.width <= width)
+                        })
+                    })
+                    .unwrap_or(1)
+            }
+        };
 
         let mut lines = Vec::new();
         if full_year {

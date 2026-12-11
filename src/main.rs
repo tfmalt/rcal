@@ -10,6 +10,7 @@ mod tui;
 
 use std::env;
 use std::io::{self, IsTerminal, Write};
+use std::num::NonZeroUsize;
 use std::process::ExitCode;
 
 use chrono::{Datelike, Local, Months, NaiveDate};
@@ -56,6 +57,10 @@ struct Args {
         conflicts_with = "year"
     )]
     after: u32,
+
+    /// Set the number of months per row in a printed grid (default: fit the terminal)
+    #[arg(long, value_name = "COUNT", conflicts_with = "interactive")]
+    columns: Option<NonZeroUsize>,
 
     /// Override the first weekday from the system locale
     #[arg(long, value_enum)]
@@ -215,6 +220,7 @@ fn main() -> ExitCode {
         &Target {
             width,
             terminal: stdout.is_terminal(),
+            columns: args.columns,
         },
     );
 

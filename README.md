@@ -16,6 +16,7 @@ cargo install --path . --locked
 rcal                               # Current month
 rcal 12 2026                       # December 2026
 rcal -B 1 -A 1 12 2026             # November 2026 through January 2027
+rcal -A 5 --columns 3              # Six months in rows of three
 rcal --year                        # Current year
 rcal --year 2026                   # All of 2026
 rcal -N                            # ncal layout: weekdays down the left
@@ -36,9 +37,12 @@ selected month, or the current month if none is specified. They work together
 but cannot be combined with `--year`. The range must stay within years 1–9999.
 
 The default layout is classic. Use `--layout ncal`, `--layout classic` or
-`--layout linear` for the long forms of `-N`, `-C` and `-L`. Multi-month views fit one to three months
-across, depending on terminal width; `--year` uses narrower cells so three
-months fit across 80 columns. When output is piped, `COLUMNS` sets the width.
+`--layout linear` for the long forms of `-N`, `-C` and `-L`. Month ranges fit
+as many months per row as the terminal allows. `--year` uses narrower cells
+and defaults to at most three months per row. Use `--columns COUNT` to set
+the number of months per row in a printed grid, regardless of terminal width.
+When output is piped, `COLUMNS` sets the width; without it, the grid defaults
+to three months per row.
 The locale determines the first weekday, which days count as the weekend and
 whether Sundays are red, as on printed Nordic calendars. Month and weekday
 labels are in English. On a POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG` are
