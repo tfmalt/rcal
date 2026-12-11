@@ -1,0 +1,39 @@
+use std::process::{Command, Output};
+
+fn rcal(locale: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_rcal"))
+        .env("LC_ALL", locale)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn calendar(locale: &str, args: &[&str]) -> String {
+    let output = rcal(locale, args);
+    assert!(output.status.success(), "{:?}", output);
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn weekday_order_follows_locale_and_accepts_an_override() {
+    let month = calendar("nb_NO.UTF-8", &["2", "2024"]);
+    assert_eq!(month.lines().nth(1), Some("Mo  Tu  We  Th  Fr  Sa  Su"));
+    assert!(month.ends_with("26  27  28  29\n"));
+
+    let month = calendar("en_US.UTF-8", &["2", "2024"]);
+    assert_eq!(month.lines().nth(1), Some("Su  Mo  Tu  We  Th  Fr  Sa"));
+
+    let month = calendar("en_US.UTF-8", &["2", "2024", "--week-start", "monday"]);
+    assert_eq!(month.lines().nth(1), Some("Mo  Tu  We  Th  Fr  Sa  Su"));
+}
+
+#[test]
+fn bare_year_flag_displays_all_months_and_explicit_year_is_validated() {
+    let current = calendar("nb_NO.UTF-8", &["--year"]);
+    assert!(current.contains("January"));
+    assert!(current.contains("December"));
+
+    let year = calendar("nb_NO.UTF-8", &["--year", "2026"]);
+    assert_eq!(year.lines().next().unwrap().trim(), "2026");
+    assert!(!rcal("nb_NO.UTF-8", &["--year", "0"]).status.success());
+}

@@ -1,2 +1,19 @@
 # rcal
-A modernized and improved reimplementation in Rust of the traditional ncal tool.
+
+A modern terminal calendar written in Rust.
+
+```sh
+cargo install --path . --locked
+rcal                               # Current month
+rcal 12 2026                       # December 2026
+rcal --year                        # Current year
+rcal --year 2026                   # All of 2026
+rcal --week-start sunday           # Override the locale's first weekday
+```
+
+The calendar uses a classic grid with weekdays across the top. Year views
+fit one to three months across, depending on terminal width. The locale
+determines the first weekday; month and weekday labels are in English. On a
+POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG` are checked in that order.
+
+The `◂` marker identifies today.

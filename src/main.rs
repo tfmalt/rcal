@@ -1,0 +1,58 @@
+mod locale;
+mod render;
+
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+use chrono::{Datelike, Local};
+use clap::Parser;
+use terminal_size::{Width, terminal_size_of};
+
+use crate::locale::WeekStart;
+use crate::render::View;
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Args {
+    /// Month to display (1–12; defaults to the current month)
+    #[arg(value_parser = clap::value_parser!(u32).range(1..=12))]
+    month: Option<u32>,
+
+    /// Year for the selected month (defaults to the current year)
+    #[arg(value_name = "YEAR", requires = "month", value_parser = clap::value_parser!(i32).range(1..=9999))]
+    month_year: Option<i32>,
+
+    /// Show all months of a year (defaults to the current year)
+    #[arg(short, long, num_args = 0..=1, conflicts_with_all = ["month", "month_year"], value_parser = clap::value_parser!(i32).range(1..=9999))]
+    year: Option<Option<i32>>,
+
+    /// Override the first weekday from the system locale
+    #[arg(long, value_enum)]
+    week_start: Option<WeekStart>,
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let today = Local::now().date_naive();
+    let (year, month) = match args.year {
+        Some(year) => (year.unwrap_or(today.year()), None),
+        None => (
+            args.month_year.unwrap_or(today.year()),
+            Some(args.month.unwrap_or(today.month())),
+        ),
+    };
+
+    let week = locale::week(args.week_start);
+    let stdout = io::stdout();
+    let width = terminal_size_of(&stdout).map(|(Width(width), _)| usize::from(width));
+    let output = View { today, week }.render(year, month, width);
+
+    match stdout.lock().write_all(output.as_bytes()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("rcal: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
