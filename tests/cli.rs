@@ -109,6 +109,16 @@ fn overlapping_norwegian_holidays_are_both_listed() {
 }
 
 #[test]
+fn holidays_use_a_cyan_background_in_truecolor() {
+    let month = calendar(
+        "nb_NO.UTF-8",
+        &["4", "2024", "--holidays", "norway", "--color", "always"],
+    );
+    let easter_monday = month.lines().nth(3).unwrap();
+    assert!(easter_monday.starts_with(" \x1b[38;2;19;39;45;48;2;64;204;219m1◦\x1b[0m"));
+}
+
+#[test]
 fn bare_year_flag_displays_all_months_and_explicit_year_is_validated() {
     let current = calendar("nb_NO.UTF-8", &["--year"]);
     assert!(current.contains("January"));

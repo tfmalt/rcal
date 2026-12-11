@@ -38,8 +38,9 @@ or above the week columns in ncal. Each number follows the ISO week containing
 the displayed week’s Thursday, even when the grid starts on a different day.
 Thin dividers separate headers from dates in both layouts, even without color.
 
-By default, `rcal` uses your terminal’s ANSI theme colors. Today is highlighted
-by reversing the foreground and background.
+By default, `rcal` uses your terminal’s ANSI theme colors. Public holidays have
+a bright cyan background, and today is highlighted by reversing the foreground
+and background.
 Redirected output and `NO_COLOR` disable automatic color. Use `--color never`
 for plain text or `--color always` to force `rcal`’s built-in 24-bit palette.
 The date markers also work without color: `◂` today, `◦` holiday, `⟐` both.
