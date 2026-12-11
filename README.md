@@ -125,6 +125,29 @@ Interactive mode is part of the default `tui` cargo feature. Build without it,
 using `cargo install --path . --locked --no-default-features`, for a smaller
 binary without the full-screen dependencies.
 
+## Configuration
+
+Defaults can live in `~/.config/rcal/config.toml` (or
+`$XDG_CONFIG_HOME/rcal/config.toml`). Each key is the name of a long option:
+
+```toml
+layout = "ncal"          # classic, ncal or linear
+week = true              # ISO week numbers; --no-week turns them off
+week-start = "monday"
+holidays = "norway"
+color = "auto"           # auto, always or never
+theme = "rcal"           # rcal or terminal
+background = "auto"      # auto, dark or light
+today-style = "auto"     # auto, round, pill, block or bracket
+format = "%d.%m.%Y"      # the date interactive mode prints
+```
+
+Options on the command line win over environment variables (`RCAL_THEME`,
+`RCAL_BACKGROUND`, `RCAL_TODAY_STYLE`), which win over the file. `-N`, `-C` and
+`-L` override the file’s layout. Set `RCAL_CONFIG` to read another file, or to
+an empty value to ignore the file. Unknown keys and invalid values are
+reported with the file’s path and stop `rcal` with status 2.
+
 ## Public holidays
 
 `--holidays norway` (or `--holidays no`) marks named Norwegian public holidays

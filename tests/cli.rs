@@ -13,6 +13,7 @@ fn run(env: &[(&str, &str)], args: &[&str]) -> Output {
         .env_remove("COLORFGBG")
         .env_remove("RCAL_THEME")
         .env_remove("RCAL_TODAY_STYLE")
+        .env("RCAL_CONFIG", "")
         .env("RCAL_BACKGROUND", "dark")
         .env("RCAL_TODAY", QUIET_TODAY);
     for (key, value) in env {
@@ -584,6 +585,119 @@ fn interactive_mode_explains_a_build_without_it() {
     let output = rcal("nb_NO.UTF-8", &["-i"]);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("`tui` feature"));
+}
+
+/// Write a config file for one test and return its path.
+fn config_file(name: &str, text: &str) -> std::path::PathBuf {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::create_dir_all(dir.join("rcal")).unwrap();
+    let path = dir.join("rcal").join("config.toml");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn config_file_sets_defaults() {
+    let path = config_file(
+        "config-defaults",
+        "layout = \"ncal\"\nweek = true\nholidays = \"no\"\nweek-start = \"sunday\"\n",
+    );
+    let configured = output_of(run(
+        &[
+            ("LC_ALL", "nb_NO.UTF-8"),
+            ("RCAL_CONFIG", path.to_str().unwrap()),
+        ],
+        &["12", "2026"],
+    ));
+    let flags = calendar(
+        "nb_NO.UTF-8",
+        &[
+            "12",
+            "2026",
+            "-N",
+            "-w",
+            "--holidays",
+            "no",
+            "--week-start",
+            "sunday",
+        ],
+    );
+    assert_eq!(configured, flags);
+
+    // Found through XDG_CONFIG_HOME when RCAL_CONFIG isn't set.
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rcal"));
+    command
+        .env_clear()
+        .env("LC_ALL", "nb_NO.UTF-8")
+        .env("RCAL_TODAY", QUIET_TODAY)
+        .env("XDG_CONFIG_HOME", path.parent().unwrap().parent().unwrap())
+        .args(["12", "2026"]);
+    assert_eq!(output_of(command.output().unwrap()), flags);
+}
+
+#[test]
+fn command_line_and_environment_beat_the_config_file() {
+    let path = config_file(
+        "config-precedence",
+        "layout = \"ncal\"\nweek = true\ntheme = \"terminal\"\ncolor = \"always\"\n",
+    );
+    let path = path.to_str().unwrap();
+    let with = |extra: &[(&str, &str)], args: &[&str]| {
+        let mut env = vec![("LC_ALL", "nb_NO.UTF-8"), ("RCAL_CONFIG", path)];
+        env.extend(extra);
+        output_of(run(&env, args))
+    };
+    let classic = calendar(
+        "nb_NO.UTF-8",
+        &["6", "2026", "--color", "always", "--theme", "terminal"],
+    );
+    assert_eq!(with(&[], &["6", "2026", "-C", "--no-week"]), classic);
+    assert_eq!(
+        with(&[], &["6", "2026", "--layout", "classic", "--no-week"]),
+        classic
+    );
+    // RCAL_THEME beats the file's theme.
+    assert!(with(&[("RCAL_THEME", "rcal")], &["6", "2026"]).contains("38;2;"));
+    // The last of -w and --no-week wins.
+    assert!(with(&[], &["6", "2026", "--no-week", "-w"]).contains("\x1b[36m23\x1b[0m"));
+}
+
+#[test]
+fn config_mistakes_are_reported_with_the_file() {
+    for (name, text, message) in [
+        (
+            "config-unknown",
+            "layot = \"ncal\"\n",
+            "unknown setting `layot`",
+        ),
+        (
+            "config-value",
+            "layout = \"grid\"\n",
+            "invalid value `grid` for `layout`",
+        ),
+        (
+            "config-type",
+            "week = \"yes\"\n",
+            "`week` must be true or false",
+        ),
+        ("config-syntax", "layout = \n", "config.toml"),
+    ] {
+        let path = config_file(name, text);
+        let output = run(&[("RCAL_CONFIG", path.to_str().unwrap())], &[]);
+        assert_eq!(output.status.code(), Some(2), "{name}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.starts_with(&format!("rcal: {}", path.display())),
+            "{stderr}"
+        );
+        assert!(stderr.contains(message), "{name}: {stderr}");
+    }
+    // A missing file is fine.
+    assert!(
+        run(&[("RCAL_CONFIG", "/nonexistent/rcal.toml")], &[])
+            .status
+            .success()
+    );
 }
 
 #[test]

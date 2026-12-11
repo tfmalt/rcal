@@ -427,3 +427,41 @@ already done in 26.12.1108.
 - The plan said to wait for user reports before adding `--today-style`. It's
   added now as part of finishing the plan, and also so the config file (next)
   has a key for it.
+
+## 2026-12-11 · Phase 5: config file (26.12.1111)
+
+**Done**
+
+- **`src/config.rs`.** The file is `~/.config/rcal/config.toml`, or
+  `$XDG_CONFIG_HOME/rcal/config.toml`. `RCAL_CONFIG` points to another file,
+  and an empty value turns the file off. Each key is a long option's name:
+  `layout`, `week-start`, `week`, `holidays`, `color`, `theme`, `background`,
+  `today-style`, `format`. Choices are validated with each option's own clap
+  `ValueEnum`, so aliases work (`holidays = "no"`, `theme = "system"`) and
+  error messages list the possible values.
+- **Precedence:** command line > environment variable > config file >
+  built-in default. `main` now parses `ArgMatches` and fills in only the
+  settings whose `value_source` is the default. A layout from the file gives
+  way to `-N`, `-C` and `-L`.
+- **`--no-week`**, so the command line can turn off week numbers that the file
+  switches on. `-w` and `--no-week` override each other, and the last one wins.
+- **Errors:** an unknown key, an invalid value, a wrong type or a TOML syntax
+  error → `rcal: <path>: <message>` on stderr, exit 2. Every value is checked,
+  even ones the command line overrides. A missing file is not an error.
+- New dependency: `toml` 1.2, parser only (no writer).
+- README: a configuration section with a full example.
+
+**Checked**
+
+- Unit tests for reading choices, flags and strings, and for each kind of
+  mistake.
+- Integration tests:
+  - a config file gives the same output as the equivalent flags, both through
+    `RCAL_CONFIG` and through `XDG_CONFIG_HOME`;
+  - precedence (`-C`, `--layout`, `--no-week`, `RCAL_THEME` over the file,
+    the last of `-w`/`--no-week` wins);
+  - each error type exits 2 with the path, and a missing file is fine.
+- Test runs set `RCAL_CONFIG=""`, so a developer's own config can't change
+  results.
+- 24 unit and 33 integration tests pass with default features; 11 unit and 33
+  integration tests pass without them. clippy and rustfmt are clean.

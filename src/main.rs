@@ -1,4 +1,5 @@
 mod calendar;
+mod config;
 mod holidays;
 mod locale;
 mod render;
@@ -12,7 +13,8 @@ use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
 use chrono::{Datelike, Local, Months, NaiveDate};
-use clap::{CommandFactory, Parser, error::ErrorKind};
+use clap::parser::ValueSource;
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, error::ErrorKind};
 use terminal_size::{Width, terminal_size_of};
 
 use crate::holidays::Country;
@@ -60,8 +62,12 @@ struct Args {
     week_start: Option<WeekStart>,
 
     /// Show ISO week numbers
-    #[arg(short, long)]
+    #[arg(short, long, overrides_with = "no_week")]
     week: bool,
+
+    /// Hide ISO week numbers, overriding the config file
+    #[arg(long, overrides_with = "week")]
+    no_week: bool,
 
     /// Choose a classic grid, an ncal-style grid or a linear year planner
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
@@ -114,7 +120,12 @@ struct Args {
 }
 
 fn main() -> ExitCode {
-    let args = Args::parse();
+    let matches = Args::command().get_matches();
+    let mut args = Args::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    if let Err(error) = apply_config(&mut args, &matches) {
+        eprintln!("rcal: {error}");
+        return ExitCode::from(2);
+    }
     let today = today();
     let full_year = args.year.is_some();
     let layout = if args.ncal {
@@ -271,4 +282,78 @@ fn interactive(
 ) -> ExitCode {
     eprintln!("rcal: this build has no interactive mode; rebuild with the `tui` feature");
     ExitCode::FAILURE
+}
+
+/// Fill in settings the command line and environment left at their defaults
+/// from the config file. Every value in the file is checked, even when the
+/// command line overrides it, so mistakes surface early.
+fn apply_config(args: &mut Args, matches: &ArgMatches) -> Result<(), config::Error> {
+    let Some(config) = config::Config::load()? else {
+        return Ok(());
+    };
+    let unset = |id: &str| {
+        matches!(
+            matches.value_source(id),
+            None | Some(ValueSource::DefaultValue)
+        )
+    };
+
+    let layout = config.value::<Layout>("layout")?;
+    let week_start = config.value("week-start")?;
+    let week = config.bool("week")?;
+    let holidays = config.value("holidays")?;
+    let color = config.value("color")?;
+    let theme = config.value("theme")?;
+    let background = config.value("background")?;
+    let today_style = config.value("today-style")?;
+    let format = config.string("format")?;
+
+    if let Some(layout) = layout
+        && unset("layout")
+        && !(args.ncal || args.classic || args.linear)
+    {
+        args.layout = layout;
+    }
+    if let Some(week_start) = week_start
+        && unset("week_start")
+    {
+        args.week_start = Some(week_start);
+    }
+    if let Some(week) = week
+        && unset("week")
+        && unset("no_week")
+    {
+        args.week = week;
+    }
+    if let Some(holidays) = holidays
+        && unset("holidays")
+    {
+        args.holidays = Some(holidays);
+    }
+    if let Some(color) = color
+        && unset("color")
+    {
+        args.color = color;
+    }
+    if let Some(theme) = theme
+        && unset("theme")
+    {
+        args.theme = theme;
+    }
+    if let Some(background) = background
+        && unset("background")
+    {
+        args.background = background;
+    }
+    if let Some(today_style) = today_style
+        && unset("today_style")
+    {
+        args.today_style = today_style;
+    }
+    if let Some(format) = format
+        && unset("format")
+    {
+        args.format = format;
+    }
+    Ok(())
 }
