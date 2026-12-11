@@ -86,7 +86,7 @@ fn system_locale() -> Option<String> {
     sys_locale::get_locale()
 }
 
-fn week_for_locale(locale: Option<&str>, start: Option<WeekStart>) -> Week {
+pub(crate) fn week_for_locale(locale: Option<&str>, start: Option<WeekStart>) -> Week {
     let locale = locale.and_then(parse_locale);
     let info = locale
         .clone()

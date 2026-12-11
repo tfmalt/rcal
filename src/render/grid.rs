@@ -38,7 +38,7 @@ impl View {
         let cw = density.cell_width();
         let start = self.date_start();
         let width = self.panel_width(density);
-        let grid = MonthGrid::new(first, self.today, &self.week, holidays);
+        let grid = MonthGrid::new(first, self.today, &self.week, holidays).select(self.selected);
         let week_number = |row: usize| grid.iso_week(row, &self.week);
         let current_week = |row: usize| grid.weeks[row].iter().any(|day| day.today && day.in_month);
         let mut lines = vec![self.title(first, in_year, width, &grid)];
@@ -204,6 +204,19 @@ pub fn cell(line: &mut Line, day: &Day, at: usize, style: TodayStyle, show_adjac
         return;
     }
     let number = day.date.day().to_string();
+    if day.selected {
+        // The cursor frames the number; today keeps its own colors inside.
+        let role = match (day.today, day.holiday) {
+            (true, true) => Role::TodayHoliday,
+            (true, false) => Role::Today,
+            (false, _) => Role::Cursor,
+        };
+        gap(line, at - 1, " ", Role::Cursor);
+        line.pad_to(at);
+        line.push(&format!("{number:>2}"), role);
+        gap(line, at + 2, " ", Role::Cursor);
+        return;
+    }
     if day.today && day.in_month {
         let number_role = if day.holiday {
             Role::TodayHoliday

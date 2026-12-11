@@ -22,6 +22,8 @@ rcal -N                            # ncal layout: weekdays down the left
 rcal -C                            # Classic layout: weekdays across the top
 rcal -L                            # Linear planner: the next 12 months
 rcal -L -y 2027 --holidays no      # All of 2027 on one weekday axis
+rcal -i --holidays no              # Browse full-screen; Enter prints the date
+due=$(rcal -i) || exit             # Pick a date in a script
 rcal -w                            # Show ISO week numbers
 rcal --week-start sunday           # Override the locale's first weekday
 rcal 5 2027 --holidays norway      # Mark and list Norwegian holidays in May
@@ -68,6 +70,38 @@ color, past days fade, and a summary counts holidays and the days left in the
 year. A full year needs 118 columns. In a narrower terminal `rcal` shows the
 same months as a compact grid and explains why on stderr; piped output always
 uses the linear layout.
+
+## Interactive mode
+
+`-i` (`--interactive`) opens a full-screen calendar with the month on the left
+and details for the selected day on the right: its ISO week, day of the year,
+holidays and the next holidays with the time until each. It starts from the
+same options as printed output, so `rcal -i -y`, `rcal -i -L` and
+`rcal -i -w --holidays no` open in those views.
+
+| Keys | Action |
+|---|---|
+| `←` `→` or `h` `l` | Previous or next day |
+| `↑` `↓` or `k` `j` | Previous or next week |
+| `[` `]`, PgUp, PgDn | Previous or next month |
+| `{` `}` | Previous or next year |
+| `t`, Home | Jump to today |
+| `y` | Switch between month and year views |
+| `n` | Cycle through the classic, ncal and linear layouts |
+| `w` | Show or hide week numbers |
+| Enter | Print the selected date and exit |
+| `q`, Esc | Exit without printing a date |
+| `?` | Show the keys |
+
+The calendar is drawn on the terminal itself rather than stdout, so it works as
+a date picker: `due=$(rcal -i)`. Enter prints the date as `YYYY-MM-DD`, or in
+the strftime format given with `--format '%d.%m.%Y'`. `q` and Esc exit with
+status 0 and print nothing, so test for empty output to detect a cancel.
+Ctrl-C exits with status 130.
+
+Interactive mode is part of the default `tui` cargo feature. Build without it,
+using `cargo install --path . --locked --no-default-features`, for a smaller
+binary without the full-screen dependencies.
 
 ## Public holidays
 

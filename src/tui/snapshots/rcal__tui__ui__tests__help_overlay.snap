@@ -1,0 +1,19 @@
+---
+source: src/tui/ui.rs
+expression: "screen(&app, 76, 15)"
+---
+"╭ ‹ December 2026 › ───────────╮ ╭ Today ──────────────────────────────────╮"
+"│  Mo  Tu  We╭ Keys ──────────────────────────────────────────╮            │"
+"│  30   1   2│ ← → h l        previous or next day            │            │"
+"│   7   8   9│ ↑ ↓ k j        previous or next week           │            │"
+"│  14  15  16│ [ ] PgUp PgDn  previous or next month          │            │"
+"│  21  22  23│ { }            previous or next year           │            │"
+"│  28  29  30│ t Home         jump to today                   │            │"
+"│            │ y              month or year view              │            │"
+"│            │ n              classic, ncal or linear layout  │            │"
+"│            │ w              week numbers                    │            │"
+"│            │ Enter          print the date and exit         │            │"
+"│            │ q Esc          exit without a date             │            │"
+"│            ╰────────────────────────────────────────────────╯            │"
+"╰──────────────────────────────╯ ╰─────────────────────────────────────────╯"
+" ←→ day   ↑↓ week   [ ] month   t today   ↵ pick   q quit   ? help          "

@@ -110,7 +110,9 @@ fn month_row(view: &View, first: NaiveDate, columns: usize, holidays: &HolidaySe
     let day_at = |column: usize| {
         (offset..offset + days).contains(&column).then(|| {
             let date = first + chrono::Days::new((column - offset) as u64);
-            Day::new(date, first.month(), view.today, &view.week, holidays)
+            let mut day = Day::new(date, first.month(), view.today, &view.week, holidays);
+            day.selected = view.selected == Some(date);
+            day
         })
     };
     let plain = view.today_style == TodayStyle::Bracket;
@@ -122,11 +124,11 @@ fn month_row(view: &View, first: NaiveDate, columns: usize, holidays: &HolidaySe
         // The gap column before each number doubles as the previous cell's
         // right gap. Today's opening marker outranks a closing one or a `*`.
         match (&day, &previous) {
-            (Some(day), _) if day.today => {
+            (Some(day), _) if day.today || day.selected => {
                 let (left, _) = markers(view.today_style, day);
                 line.push_span(left, cap_role(view, day), banded);
             }
-            (_, Some(prev)) if prev.today => {
+            (_, Some(prev)) if prev.today || prev.selected => {
                 let (_, right) = markers(view.today_style, prev);
                 line.push_span(right, cap_role(view, prev), banded);
             }
@@ -138,6 +140,9 @@ fn month_row(view: &View, first: NaiveDate, columns: usize, holidays: &HolidaySe
             break;
         }
         match &day {
+            Some(day) if day.selected && !day.today => {
+                line.push_span(&format!("{:>2}", day.date.day()), Role::Cursor, banded);
+            }
             Some(day) if day.today => {
                 let role = if day.holiday {
                     Role::TodayHoliday
@@ -162,6 +167,9 @@ fn month_row(view: &View, first: NaiveDate, columns: usize, holidays: &HolidaySe
 }
 
 fn markers(style: TodayStyle, day: &Day) -> (&'static str, &'static str) {
+    if day.selected {
+        return (" ", " ");
+    }
     match style {
         TodayStyle::Pill => ("▐", "▌"),
         TodayStyle::Block => (" ", " "),
@@ -171,6 +179,9 @@ fn markers(style: TodayStyle, day: &Day) -> (&'static str, &'static str) {
 }
 
 fn cap_role(view: &View, day: &Day) -> Role {
+    if day.selected {
+        return Role::Cursor;
+    }
     match view.today_style {
         TodayStyle::Pill => Role::TodayCap,
         TodayStyle::Block if day.holiday => Role::TodayHoliday,

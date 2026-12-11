@@ -403,6 +403,31 @@ fn linear_layout_conflicts_with_other_layouts() {
 }
 
 #[test]
+fn format_needs_interactive_mode() {
+    assert!(
+        !rcal("nb_NO.UTF-8", &["--format", "%d.%m.%Y"])
+            .status
+            .success()
+    );
+}
+
+#[cfg(feature = "tui")]
+#[test]
+fn format_pattern_is_checked_before_the_terminal_is_touched() {
+    let invalid = rcal("nb_NO.UTF-8", &["-i", "--format", "%Q"]);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid --format pattern"));
+}
+
+#[cfg(not(feature = "tui"))]
+#[test]
+fn interactive_mode_explains_a_build_without_it() {
+    let output = rcal("nb_NO.UTF-8", &["-i"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("`tui` feature"));
+}
+
+#[test]
 fn snapshots() {
     let cases: &[(&str, &[&str])] = &[
         ("classic", &["12", "2026", "--holidays", "no"]),

@@ -130,3 +130,83 @@ the plan.
 - The fallback grid uses the compact density, so 12 months fit three across in
   80 columns. When the today summary doesn't fit the narrow title, it's left
   out.
+
+## 2026-12-11 · Phase 4: Option B, interactive pane and picker (26.12.1106)
+
+**Done**
+
+- **Feature and flags:** `ratatui` 0.30 (crossterm backend) behind the `tui`
+  cargo feature, on by default. New flags: `-i`/`--interactive` and
+  `--format <strftime>` (requires `-i`, default `%Y-%m-%d`). A build without the
+  feature compiles cleanly, and its `rcal -i` explains how to get interactive
+  mode.
+- **`tui/app.rs`:** the state (`cursor`, `today`, `Screen`, layout, week numbers,
+  help, exit) and a pure `update(key)`. It handles every key in the plan,
+  clamps month moves to the last day of the month and keeps the cursor within
+  years 1–9999.
+- **`tui/ui.rs`:** drawing with ratatui.
+  - Month pane in a rounded frame titled `‹ December 2026 ›`, and a details pane
+    with the full date, ISO week, day of the year, distance from today,
+    holidays on the date and the next three holidays.
+  - At least 76×15: both panes. At least 40×12: the month plus a one-line
+    summary. Smaller: a "Terminal too small" message.
+  - Year view (`y`) scrolls by whole bands so the cursor's band starts at the
+    top. The linear layout (`n`) falls back to the year view, with a note in the
+    title, when the terminal is too narrow.
+  - The key strip shows as many hints as fit, most important first. `?` opens
+    a help overlay.
+- **`tui/style.rs`** converts rcal's styled lines into ratatui spans by parsing
+  the palette's own SGR codes, so colours match printed output exactly. With
+  no colour it uses attributes only (reverse, bold, underline).
+- **Shared rendering:** a new `Cursor` role and `Day::selected`. The grid and
+  linear renderers frame the selected day in the cursor colour, and today
+  keeps its amber inside the frame. The render API gained `month_lines`,
+  `month_width`, `year_lines` and `linear_lines`.
+- **Terminal handling:** the UI draws on `/dev/tty`, so stdout can be captured.
+  It uses the alternate screen, hides the cursor and restores the terminal on
+  exit and on panic (with a panic hook). The clock is checked every 30 seconds,
+  so today moves forward at midnight.
+- **Picker and exit status:** Enter prints the date in `--format` and exits 0.
+  `q` and Esc print nothing and exit 0. Ctrl-C exits 130. No terminal → stderr
+  message, exit 1. An invalid `--format` is rejected before the terminal is
+  touched.
+- README: interactive mode section, key table, picker usage and the feature
+  flag.
+
+**Checked**
+
+- 6 unit tests for `update()` (movement, month and year clamping, year
+  1/9999 limits, toggles, help swallowing a key, all three exits). One unit
+  test for the SGR parser.
+- 8 `TestBackend` snapshots: two panes (cursor on today and on another day),
+  50×14 ncal with weeks, 30×8 too small, year view scrolled to November, linear
+  at 124 columns, linear falling back at 80, and the help overlay.
+- Ran end to end in a pseudo-terminal with stdout piped:
+  - arrows + Enter → `2026-12-19`, exit 0;
+  - `]` + Enter with `--format %d.%m.%Y` → `11.01.2027`;
+  - `q` and Esc → no output, exit 0;
+  - Ctrl-C → exit 130;
+  - toggles under `-L 2 2027` → `2027-02-01`.
+  Every run entered and left the alternate screen.
+- No terminal: `rcal: --interactive needs a terminal`, exit 1.
+- 17 unit and 25 integration tests pass with default features; 4 unit and
+  25 integration tests pass with `--no-default-features`. clippy is clean for
+  both, and rustfmt is clean.
+- Release binary: 1.36 MB → 1.82 MB with `tui` (+0.46 MB, less than the
+  roughly 1 MB the plan estimated).
+
+**Differences from the plan**
+
+- The plan had `-i` conflict with `--color never`. Instead, `--color never`
+  (and `NO_COLOR`) give a monochrome UI that uses reverse video. That is more
+  useful and still respects the request for no colour.
+- Interactive colour is detected for the terminal, not for stdout:
+  `COLORTERM=truecolor`/`24bit` gives the truecolor palette, and otherwise
+  theme colours are used.
+- Steps 5 and 6 of the release order (TUI core and picker) shipped together;
+  the picker was a few lines on top of the exit handling.
+- The year view doesn't clamp its scroll to the last line. It prefers starting
+  at a band boundary and leaves blank space below, rather than cutting a band
+  in half at the top.
+- Holidays that the TUI loads for neighbouring years are left out of the
+  linear legend's count. `linear_lines` builds its own set for the year shown.

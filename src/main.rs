@@ -4,6 +4,8 @@ mod locale;
 mod render;
 mod text;
 mod theme;
+#[cfg(feature = "tui")]
+mod tui;
 
 use std::env;
 use std::io::{self, IsTerminal, Write};
@@ -84,6 +86,19 @@ struct Args {
     /// Use terminal theme colors (auto), force truecolor (always), or disable color (never)
     #[arg(long, value_enum, default_value_t = Color::Auto)]
     color: Color,
+
+    /// Browse the calendar full-screen; Enter prints the selected date, q or Esc exits without one
+    #[arg(short, long)]
+    interactive: bool,
+
+    /// strftime format for the date that Enter prints in interactive mode
+    #[arg(
+        long,
+        value_name = "FORMAT",
+        default_value = "%Y-%m-%d",
+        requires = "interactive"
+    )]
+    format: String,
 }
 
 fn main() -> ExitCode {
@@ -131,6 +146,9 @@ fn main() -> ExitCode {
     };
 
     let week = locale::week(args.week_start);
+    if args.interactive {
+        return interactive(&args, week, layout, today, first..last + Months::new(1));
+    }
     let stdout = io::stdout();
     let palette = Palette::detect(args.color);
     let width = terminal_size_of(&stdout)
@@ -144,6 +162,7 @@ fn main() -> ExitCode {
         holidays: args.holidays,
         palette,
         today_style: TodayStyle::detect(palette),
+        selected: None,
     }
     .render(
         first..=last,
@@ -170,4 +189,74 @@ fn today() -> NaiveDate {
         .ok()
         .and_then(|value| NaiveDate::parse_from_str(&value, "%Y-%m-%d").ok())
         .unwrap_or_else(|| Local::now().date_naive())
+}
+
+/// Format `date`, or explain why the pattern can't be used.
+#[cfg(feature = "tui")]
+fn format_date(date: NaiveDate, format: &str) -> Result<String, String> {
+    use std::fmt::Write as _;
+    let mut text = String::new();
+    write!(text, "{}", date.format(format))
+        .map(|()| text)
+        .map_err(|_| format!("invalid --format pattern: {format}"))
+}
+
+#[cfg(feature = "tui")]
+fn interactive(
+    args: &Args,
+    week: locale::Week,
+    layout: Layout,
+    today: NaiveDate,
+    range: std::ops::Range<NaiveDate>,
+) -> ExitCode {
+    use crate::tui::{App, Context, Exit, Screen};
+
+    if let Err(message) = format_date(today, &args.format) {
+        Args::command()
+            .error(ErrorKind::InvalidValue, message)
+            .exit();
+    }
+    let palette = Palette::detect_interactive(args.color);
+    // Start on today when it is in the requested range, else on its first day.
+    let cursor = if range.contains(&today) {
+        today
+    } else {
+        range.start
+    };
+    let screen = if args.year.is_some() {
+        Screen::Year
+    } else {
+        Screen::Month
+    };
+    let app = App::new(cursor, today, screen, layout, args.week);
+    let context = Context {
+        week,
+        holidays: args.holidays,
+        palette,
+        today_style: TodayStyle::detect_interactive(palette),
+    };
+    match tui::run(app, context, self::today) {
+        Ok(Exit::Pick(date)) => {
+            println!("{}", format_date(date, &args.format).unwrap());
+            ExitCode::SUCCESS
+        }
+        Ok(Exit::Cancel) => ExitCode::SUCCESS,
+        Ok(Exit::Interrupt) => ExitCode::from(130),
+        Err(error) => {
+            eprintln!("rcal: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(not(feature = "tui"))]
+fn interactive(
+    _args: &Args,
+    _week: locale::Week,
+    _layout: Layout,
+    _today: NaiveDate,
+    _range: std::ops::Range<NaiveDate>,
+) -> ExitCode {
+    eprintln!("rcal: this build has no interactive mode; rebuild with the `tui` feature");
+    ExitCode::FAILURE
 }

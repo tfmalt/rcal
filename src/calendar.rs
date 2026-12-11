@@ -38,6 +38,11 @@ impl HolidaySet {
         self.0.values().map(Vec::len).sum()
     }
 
+    #[cfg(feature = "tui")]
+    pub fn names(&self, date: NaiveDate) -> &[&'static str] {
+        self.0.get(&date).map_or(&[], Vec::as_slice)
+    }
+
     /// Every holiday in date order, one entry per name.
     pub fn iter(&self) -> impl Iterator<Item = (NaiveDate, &'static str)> + '_ {
         self.0
@@ -56,6 +61,8 @@ pub struct Day {
     pub holiday: bool,
     pub weekend: bool,
     pub red: bool,
+    /// Under the interactive cursor.
+    pub selected: bool,
 }
 
 impl Day {
@@ -74,6 +81,7 @@ impl Day {
             holiday: holidays.contains(date),
             weekend: week.is_weekend(date.weekday()),
             red: week.tone(date.weekday()) == DayTone::Red,
+            selected: false,
         }
     }
 }
@@ -103,6 +111,14 @@ impl MonthGrid {
             })
             .collect();
         Self { weeks }
+    }
+
+    /// Mark the interactive cursor's date, if it is in this month.
+    pub fn select(mut self, selected: Option<NaiveDate>) -> Self {
+        for day in self.weeks.iter_mut().flatten() {
+            day.selected = day.in_month && Some(day.date) == selected;
+        }
+        self
     }
 
     /// ISO week of the row's Thursday, so any week start gets the week most of its days belong to.

@@ -38,6 +38,39 @@ impl TodayStyle {
     }
 }
 
+#[cfg(feature = "tui")]
+impl TodayStyle {
+    /// The interactive view always has a screen to paint on, so without
+    /// color it still uses reverse video rather than brackets.
+    pub fn detect_interactive(palette: Palette) -> Self {
+        match palette {
+            Palette::Plain => Self::Block,
+            _ if unicode_terminal() => Self::Pill,
+            _ => Self::Block,
+        }
+    }
+}
+
+#[cfg(feature = "tui")]
+impl Palette {
+    /// Color for the interactive view, which draws on the terminal even when
+    /// stdout is captured by a script.
+    pub fn detect_interactive(color: Color) -> Self {
+        match color {
+            Color::Never => Self::Plain,
+            Color::Always => Self::TrueColor,
+            Color::Auto if std::env::var_os("NO_COLOR").is_some() => Self::Plain,
+            Color::Auto
+                if std::env::var("COLORTERM")
+                    .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit")) =>
+            {
+                Self::TrueColor
+            }
+            Color::Auto => Self::Theme,
+        }
+    }
+}
+
 fn unicode_terminal() -> bool {
     if std::env::var("TERM").is_ok_and(|term| term == "linux") {
         return false;
@@ -72,6 +105,7 @@ pub enum Role {
     TodayHoliday,
     Adjacent,
     Past,
+    Cursor,
 }
 
 impl Palette {
@@ -117,6 +151,7 @@ impl Palette {
             Role::TodayCap => ("33", "38;2;242;184;75"),
             Role::TodayHoliday => ("1;4;30;43", "1;4;38;2;27;29;34;48;2;242;184;75"),
             Role::Adjacent | Role::Past => ("2;90", "38;2;84;90;102"),
+            Role::Cursor => ("7", "1;38;2;27;29;34;48;2;200;205;214"),
         };
         match self {
             Self::Plain => None,

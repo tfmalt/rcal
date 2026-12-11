@@ -15,10 +15,12 @@ use crate::locale::Week;
 use crate::text::Line;
 use crate::theme::{Palette, Role, TodayStyle};
 use grid::Density;
+#[cfg(feature = "tui")]
+pub use grid::weekday_label;
 
 const PANEL_GAP: usize = 3;
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Layout {
     Classic,
     Ncal,
@@ -34,6 +36,8 @@ pub struct View {
     pub holidays: Option<Country>,
     pub palette: Palette,
     pub today_style: TodayStyle,
+    /// The interactive cursor; `None` for printed calendars.
+    pub selected: Option<NaiveDate>,
 }
 
 /// Where the output goes, which decides how much room a layout has.
@@ -91,6 +95,42 @@ impl View {
             writeln!(output, "{}", line.to_ansi(self.palette)).unwrap();
         }
         output
+    }
+
+    /// One roomy month panel without its title, for the interactive view.
+    #[cfg(feature = "tui")]
+    pub fn month_lines(&self, first: NaiveDate, holidays: &HolidaySet) -> Vec<Line> {
+        let mut lines = self.month(first, false, Density::Comfortable, holidays);
+        lines.remove(0);
+        lines
+    }
+
+    /// Width of a roomy month panel.
+    #[cfg(feature = "tui")]
+    pub fn month_width(&self) -> usize {
+        self.panel_width(Density::Comfortable)
+    }
+
+    /// A whole year as compact month panels, up to three across `width`.
+    #[cfg(feature = "tui")]
+    pub fn year_lines(&self, year: i32, width: usize, holidays: &HolidaySet) -> Vec<Line> {
+        let first = NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
+        let months = linear::months(first, first + Months::new(12));
+        let mut lines = self.grid(&months, true, Density::Compact, Some(width), holidays);
+        lines.drain(..2); // The caller shows the year in its frame.
+        lines
+    }
+
+    /// A year in the linear layout, or `None` if it needs more than `width`.
+    #[cfg(feature = "tui")]
+    pub fn linear_lines(&self, year: i32, width: usize) -> Option<Vec<Line>> {
+        let first = NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
+        let end = first + Months::new(12);
+        let months = linear::months(first, end);
+        // Only this year's holidays, so the summary counts what is shown.
+        let holidays = HolidaySet::new(self.holidays, first..end);
+        linear::fits(width, linear::width(linear::columns(&months, self)))
+            .then(|| linear::render(self, &months, first..end, &holidays))
     }
 
     /// Month panels in rows of up to three, as wide as the terminal allows.
