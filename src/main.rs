@@ -16,7 +16,7 @@ use terminal_size::{Width, terminal_size_of};
 use crate::holidays::Country;
 use crate::locale::WeekStart;
 use crate::render::{Layout, View};
-use crate::theme::{Color, Palette};
+use crate::theme::{Color, Palette, TodayStyle};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -121,6 +121,7 @@ fn main() -> ExitCode {
         args.layout
     };
     let stdout = io::stdout();
+    let palette = Palette::detect(args.color);
     let width = terminal_size_of(&stdout)
         .map(|(Width(width), _)| usize::from(width))
         .or_else(|| env::var("COLUMNS").ok()?.parse().ok());
@@ -130,7 +131,8 @@ fn main() -> ExitCode {
         show_weeks: args.week,
         layout,
         holidays: args.holidays,
-        palette: Palette::detect(args.color),
+        palette,
+        today_style: TodayStyle::detect(palette),
     }
     .render(first..=last, full_year, width);
 

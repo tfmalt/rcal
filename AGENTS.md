@@ -24,3 +24,10 @@ requiring layout changes. Start with national holidays from an official source
 and verify fixed dates, movable dates, substitute days, and overlapping holidays
 against published calendars. Account for changes in the law and regional
 holidays when a country needs them.
+
+## Adding red-day conventions
+
+Which weekdays print red is a local calendar custom, not a property of the
+weekend. Add a region to `tones_for_region` in `src/locale.rs` only after
+checking published or printed calendars from that region, and add a unit test
+for it. Locales without an entry keep a muted weekend and have no red days.

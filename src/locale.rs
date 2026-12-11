@@ -30,15 +30,38 @@ impl From<WeekStart> for Weekday {
     }
 }
 
+/// How a locale's printed calendars traditionally color a weekday.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DayTone {
+    Plain,
+    Red,
+}
+
 pub struct Week {
     pub days: [Weekday; 7],
     weekend: [bool; 7],
+    tones: [DayTone; 7],
 }
 
 impl Week {
     pub fn is_weekend(&self, day: Weekday) -> bool {
         self.weekend[day.num_days_from_monday() as usize]
     }
+
+    pub fn tone(&self, day: Weekday) -> DayTone {
+        self.tones[day.num_days_from_monday() as usize]
+    }
+}
+
+/// Weekday colors by region, from local calendar conventions rather than the
+/// weekend. Add a region only after checking published calendars there.
+fn tones_for_region(region: Option<&str>) -> [DayTone; 7] {
+    let mut tones = [DayTone::Plain; 7];
+    // Nordic calendars print Sundays (and public holidays) in red.
+    if let Some("NO" | "SE" | "DK" | "FI" | "IS" | "FO" | "AX" | "GL") = region {
+        tones[Weekday::Sun.num_days_from_monday() as usize] = DayTone::Red;
+    }
+    tones
 }
 
 pub fn week(start: Option<WeekStart>) -> Week {
@@ -63,7 +86,11 @@ fn system_locale() -> Option<String> {
 }
 
 fn week_for_locale(locale: Option<&str>, start: Option<WeekStart>) -> Week {
-    let info = locale.and_then(week_information);
+    let locale = locale.and_then(parse_locale);
+    let info = locale
+        .clone()
+        .and_then(|locale| WeekInformation::try_new(locale.into()).ok());
+    let region = locale.as_ref().and_then(|locale| locale.id.region);
     let first = start
         .map(Weekday::from)
         .unwrap_or_else(|| info.map_or(Weekday::Mon, |info| chrono_day(info.first_weekday)));
@@ -83,18 +110,23 @@ fn week_for_locale(locale: Option<&str>, start: Option<WeekStart>) -> Week {
     } else {
         weekend[5..].fill(true);
     }
-    Week { days, weekend }
+    let tones = tones_for_region(region.as_ref().map(|region| region.as_str()));
+    Week {
+        days,
+        weekend,
+        tones,
+    }
 }
 
-fn week_information(locale: &str) -> Option<WeekInformation> {
+fn parse_locale(locale: &str) -> Option<Locale> {
     let tag = locale.split(['.', '@']).next()?.replace('_', "-");
     let mut locale = if matches!(tag.as_str(), "C" | "POSIX") {
         "en-US".parse::<Locale>().ok()?
     } else {
         tag.parse::<Locale>().ok()?
     };
-    LocaleExpander::new_common().maximize(&mut locale.id);
-    WeekInformation::try_new(locale.into()).ok()
+    LocaleExpander::new_extended().maximize(&mut locale.id);
+    Some(locale)
 }
 
 fn chrono_day(day: IcuWeekday) -> Weekday {
@@ -106,5 +138,52 @@ fn chrono_day(day: IcuWeekday) -> Weekday {
         IcuWeekday::Friday => Weekday::Fri,
         IcuWeekday::Saturday => Weekday::Sat,
         IcuWeekday::Sunday => Weekday::Sun,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sunday_tone(locale: Option<&str>, start: Option<WeekStart>) -> DayTone {
+        week_for_locale(locale, start).tone(Weekday::Sun)
+    }
+
+    #[test]
+    fn nordic_locales_print_sundays_red() {
+        for locale in [
+            "nb_NO.UTF-8",
+            "nn_NO",
+            "sv_SE",
+            "da_DK",
+            "fi_FI",
+            "is_IS",
+            "sv-AX",
+            "nb",
+        ] {
+            assert_eq!(sunday_tone(Some(locale), None), DayTone::Red, "{locale}");
+        }
+    }
+
+    #[test]
+    fn other_locales_have_no_red_days() {
+        for locale in [
+            Some("en_US.UTF-8"),
+            Some("en_GB"),
+            Some("de_DE"),
+            Some("C"),
+            None,
+        ] {
+            assert_eq!(sunday_tone(locale, None), DayTone::Plain, "{locale:?}");
+        }
+        let week = week_for_locale(Some("nb_NO"), None);
+        assert_eq!(week.tone(Weekday::Sat), DayTone::Plain);
+    }
+
+    #[test]
+    fn week_start_reorders_days_without_changing_tones() {
+        let week = week_for_locale(Some("nb_NO"), Some(WeekStart::Sunday));
+        assert_eq!(week.days[0], Weekday::Sun);
+        assert_eq!(week.tone(Weekday::Sun), DayTone::Red);
     }
 }

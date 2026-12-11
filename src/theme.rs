@@ -16,19 +16,61 @@ pub enum Palette {
     TrueColor,
 }
 
+/// How today is drawn. All three use only the gap columns beside the
+/// number, so a marked date never shifts the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TodayStyle {
+    /// `▐11▌`: half-block caps round off a colored background.
+    Pill,
+    /// ` 11 `: the gaps share the background, for consoles without half blocks.
+    Block,
+    /// `[11]`, with `*` after holidays and `{11}` for both, when there is no color.
+    Bracket,
+}
+
+impl TodayStyle {
+    pub fn detect(palette: Palette) -> Self {
+        match palette {
+            Palette::Plain => Self::Bracket,
+            _ if unicode_terminal() => Self::Pill,
+            _ => Self::Block,
+        }
+    }
+}
+
+fn unicode_terminal() -> bool {
+    if std::env::var("TERM").is_ok_and(|term| term == "linux") {
+        return false;
+    }
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .filter_map(|key| std::env::var(key).ok())
+        .find(|value| !value.is_empty());
+    locale.is_none_or(|locale| {
+        let locale = locale.to_ascii_lowercase();
+        locale.contains("utf-8") || locale.contains("utf8")
+    })
+}
+
 /// What a piece of text means. Only the palette maps meanings to colors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Plain,
     Title,
+    MonthName,
+    Dim,
     WeekdayLabel,
     WeekendLabel,
-    Divider,
+    RedLabel,
     WeekNumber,
+    CurrentWeek,
     Weekend,
-    Today,
+    RedDay,
     Holiday,
+    Today,
+    TodayCap,
     TodayHoliday,
+    Adjacent,
 }
 
 impl Palette {
@@ -48,18 +90,23 @@ impl Palette {
     }
 
     pub fn code(self, role: Role) -> Option<&'static str> {
-        // Standard ANSI color slots use the terminal's configured palette.
+        // Theme codes use the terminal's own palette slots. The truecolor
+        // values are mid-tones chosen to read on dark and light backgrounds.
         let (theme, rgb) = match role {
             Role::Plain => return None,
-            Role::Title => ("1;32", "1;38;2;55;153;91"),
-            Role::WeekdayLabel => ("1;34", "1;38;2;67;123;203"),
-            Role::Divider => ("2", "2"),
-            Role::WeekNumber => ("1;33", "1;38;2;173;110;25"),
-            Role::WeekendLabel => ("1;36", "1;38;2;34;139;139"),
-            Role::Weekend => ("36", "38;2;34;139;139"),
-            Role::Today => ("1;100", "1;38;2;245;245;245;48;2;72;72;72"),
-            Role::Holiday => ("30;106", "38;2;19;39;45;48;2;64;204;219"),
-            Role::TodayHoliday => ("1;96;100", "1;38;2;64;204;219;48;2;72;72;72"),
+            Role::Title => ("1", "1"),
+            Role::MonthName => ("1;34", "1;38;2;79;142;247"),
+            Role::Dim => ("2", "38;2;120;127;140"),
+            Role::WeekdayLabel => ("2", "38;2;120;127;140"),
+            Role::WeekendLabel | Role::Weekend => ("90", "38;2;141;149;163"),
+            Role::RedLabel | Role::RedDay => ("31", "38;2;229;83;75"),
+            Role::WeekNumber => ("2", "38;2;98;104;116"),
+            Role::CurrentWeek => ("33", "38;2;242;184;75"),
+            Role::Holiday => ("1;4;31", "1;4;38;2;229;83;75"),
+            Role::Today => ("1;30;43", "1;38;2;27;29;34;48;2;242;184;75"),
+            Role::TodayCap => ("33", "38;2;242;184;75"),
+            Role::TodayHoliday => ("1;4;30;43", "1;4;38;2;27;29;34;48;2;242;184;75"),
+            Role::Adjacent => ("2;90", "38;2;84;90;102"),
         };
         match self {
             Self::Plain => None,

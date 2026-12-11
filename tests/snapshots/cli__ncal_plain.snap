@@ -1,0 +1,19 @@
+---
+source: tests/cli.rs
+expression: "output_of(run(&env, args))"
+---
+May 2027
+Mo       3  10  17* 24  31
+Tu       4  11  18  25
+We       5  12  19  26
+Th       6* 13  20  27
+Fr       7  14  21  28
+Sa   1*  8  15  22  29
+Su   2   9  16* 23  30
+
+ Holidays · Norway (marked *)
+ Sa  1 May  Labour Day
+ Th  6 May  Ascension Day
+ Su 16 May  Whit Sunday
+ Mo 17 May  Constitution Day
+ Mo 17 May  Whit Monday

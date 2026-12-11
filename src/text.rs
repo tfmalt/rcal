@@ -45,6 +45,22 @@ impl Line {
         }
     }
 
+    /// Remove `text` from the end of the line if it is there.
+    pub fn retract(&mut self, text: &str) -> bool {
+        let Some(last) = self.spans.last_mut() else {
+            return false;
+        };
+        if !last.text.ends_with(text) {
+            return false;
+        }
+        last.text.truncate(last.text.len() - text.len());
+        self.width -= text.width();
+        if last.text.is_empty() {
+            self.spans.pop();
+        }
+        true
+    }
+
     pub fn append(&mut self, other: &Line) {
         for span in &other.spans {
             self.push(&span.text, span.role);

@@ -4,7 +4,7 @@ use std::ops::Range;
 use chrono::{Datelike, Days, NaiveDate};
 
 use crate::holidays::Country;
-use crate::locale::Week;
+use crate::locale::{DayTone, Week};
 
 /// Holidays in view, keyed by date. A date can have several names.
 #[derive(Default)]
@@ -49,6 +49,7 @@ pub struct Day {
     pub today: bool,
     pub holiday: bool,
     pub weekend: bool,
+    pub red: bool,
 }
 
 impl Day {
@@ -65,6 +66,7 @@ impl Day {
             today: date == today,
             holiday: holidays.contains(date),
             weekend: week.is_weekend(date.weekday()),
+            red: week.tone(date.weekday()) == DayTone::Red,
         }
     }
 }

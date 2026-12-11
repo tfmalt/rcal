@@ -12,7 +12,8 @@ use crate::calendar::HolidaySet;
 use crate::holidays::Country;
 use crate::locale::Week;
 use crate::text::Line;
-use crate::theme::{Palette, Role};
+use crate::theme::{Palette, Role, TodayStyle};
+use grid::Density;
 
 const PANEL_GAP: usize = 3;
 
@@ -29,6 +30,7 @@ pub struct View {
     pub layout: Layout,
     pub holidays: Option<Country>,
     pub palette: Palette,
+    pub today_style: TodayStyle,
 }
 
 impl View {
@@ -42,7 +44,12 @@ impl View {
         let last = *months.end();
         let end = last + Months::new(1);
         let holidays = HolidaySet::new(self.holidays, first..end);
-        let panel_width = self.panel_width();
+        let density = if full_year {
+            Density::Compact
+        } else {
+            Density::Comfortable
+        };
+        let panel_width = self.panel_width(density);
         let stride = panel_width + PANEL_GAP;
         let columns = if first == last {
             1
@@ -53,13 +60,16 @@ impl View {
             month.checked_add_months(Months::new(1))
         })
         .take_while(|month| *month < end)
-        .map(|month| self.month(month, !full_year, &holidays))
+        .map(|month| self.month(month, full_year, density, &holidays))
         .collect();
 
         let mut output = String::new();
         if full_year {
             let width = columns * stride - PANEL_GAP;
-            let heading = heading(&first.year().to_string(), width);
+            let year = first.year().to_string();
+            let mut heading = Line::default();
+            heading.pad_to((width - year.width()) / 2);
+            heading.push(&year, Role::Title);
             writeln!(output, "{}\n", heading.to_ansi(self.palette)).unwrap();
         }
 
@@ -80,14 +90,9 @@ impl View {
             }
         }
 
-        output.push_str(&footer::render(self, first..end, &holidays));
+        for line in footer::render(self, first..end, &holidays) {
+            writeln!(output, "{}", line.to_ansi(self.palette)).unwrap();
+        }
         output
     }
-}
-
-fn heading(title: &str, width: usize) -> Line {
-    let mut line = Line::default();
-    line.pad_to((width - title.width()) / 2);
-    line.push(title, Role::Title);
-    line
 }
