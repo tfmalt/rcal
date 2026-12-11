@@ -39,6 +39,7 @@ pub enum Palette {
 #[derive(Clone, Copy)]
 enum Style {
     Plain,
+    Title,
     Heading,
     Divider,
     WeekNumber,
@@ -69,6 +70,7 @@ impl Palette {
         // Standard ANSI color slots use the terminal's configured palette.
         let (theme, rgb) = match style {
             Style::Plain => return None,
+            Style::Title => ("1;32", "1;38;2;55;153;91"),
             Style::Heading => ("1;34", "1;38;2;67;123;203"),
             Style::Divider => ("2", "2"),
             Style::WeekNumber => ("1;33", "1;38;2;173;110;25"),
@@ -319,7 +321,7 @@ impl View {
     fn heading(&self, title: &str, width: usize) -> Line {
         let mut line = Line::default();
         line.pad_to((width - title.width()) / 2);
-        line.push(title, self.palette, Style::Heading);
+        line.push(title, self.palette, Style::Title);
         line
     }
 
