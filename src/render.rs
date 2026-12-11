@@ -30,8 +30,7 @@ pub enum Color {
 #[derive(Clone, Copy)]
 pub enum Palette {
     Plain,
-    Basic,
-    Indexed,
+    Theme,
     TrueColor,
 }
 
@@ -51,40 +50,31 @@ impl Palette {
         match color {
             Color::Never => Self::Plain,
             Color::Always => Self::TrueColor,
-            Color::Auto if io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() => {
-                match supports_color::on(supports_color::Stream::Stdout) {
-                    Some(level) if level.has_16m => Self::TrueColor,
-                    Some(level) if level.has_256 => Self::Indexed,
-                    Some(_) => Self::Basic,
-                    None => Self::Plain,
-                }
+            Color::Auto
+                if io::stdout().is_terminal()
+                    && std::env::var_os("NO_COLOR").is_none()
+                    && supports_color::on(supports_color::Stream::Stdout).is_some() =>
+            {
+                Self::Theme
             }
             Color::Auto => Self::Plain,
         }
     }
 
     fn code(self, style: Style) -> Option<&'static str> {
-        let (basic, indexed, rgb) = match style {
+        // Standard ANSI color slots use the terminal's configured palette.
+        let (theme, rgb) = match style {
             Style::Plain => return None,
-            Style::Heading => ("1;34", "1;38;5;33", "1;38;2;67;123;203"),
-            Style::Weekday => ("1", "1", "1"),
-            Style::Weekend => ("36", "38;5;30", "38;2;34;139;139"),
-            Style::Today => (
-                "1;7",
-                "1;38;5;16;48;5;81",
-                "1;38;2;19;27;39;48;2;112;215;239",
-            ),
-            Style::Holiday => ("1;35", "1;38;5;132", "1;38;2;194;72;131"),
-            Style::TodayHoliday => (
-                "1;35;7",
-                "1;38;5;16;48;5;218",
-                "1;38;2;41;19;35;48;2;247;163;203",
-            ),
+            Style::Heading => ("1;34", "1;38;2;67;123;203"),
+            Style::Weekday => ("1", "1"),
+            Style::Weekend => ("36", "38;2;34;139;139"),
+            Style::Today => ("1;7", "1;38;2;19;27;39;48;2;112;215;239"),
+            Style::Holiday => ("1;35", "1;38;2;194;72;131"),
+            Style::TodayHoliday => ("1;35;7", "1;38;2;41;19;35;48;2;247;163;203"),
         };
         match self {
             Self::Plain => None,
-            Self::Basic => Some(basic),
-            Self::Indexed => Some(indexed),
+            Self::Theme => Some(theme),
             Self::TrueColor => Some(rgb),
         }
     }

@@ -30,9 +30,10 @@ determines the first weekday and which days count as the weekend; month and
 weekday labels are in English. On a POSIX shell, `LC_ALL`, `LC_TIME`, and `LANG`
 are checked in that order.
 
-Color is automatic: truecolor when detected, with 256-color and basic ANSI
-fallbacks. Redirected output and `NO_COLOR` disable automatic color.
-Use `--color never` for plain text or `--color always` to force truecolor.
+By default, `rcal` uses your terminal’s ANSI theme colors. Today is highlighted
+by reversing the foreground and background.
+Redirected output and `NO_COLOR` disable automatic color. Use `--color never`
+for plain text or `--color always` to force `rcal`’s built-in 24-bit palette.
 The date markers also work without color: `◂` today, `◦` holiday, `⟐` both.
 
 ## Public holidays

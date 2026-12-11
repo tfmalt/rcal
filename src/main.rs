@@ -40,7 +40,7 @@ struct Args {
     #[arg(long, value_enum)]
     holidays: Option<Country>,
 
-    /// Control ANSI color output
+    /// Use terminal theme colors (auto), force truecolor (always), or disable color (never)
     #[arg(long, value_enum, default_value_t = Color::Auto)]
     color: Color,
 }
