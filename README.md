@@ -55,7 +55,8 @@ pill (`▐11▌`); without a UTF-8 locale, or on the Linux console, the
 background fills the spaces around the number instead. Terminals can’t report
 their font, so if yours uses a [Nerd Font][nerd], set `RCAL_NERD_FONT=1` in
 your shell profile to round the pill with its semicircle glyphs. Public holidays are red,
-bold and underlined, and weekends are muted. In color, days from the adjacent
+bold and underlined; weekends, labels and other secondary text use teal
+(your theme’s cyan). In color, days from the adjacent
 months fill out each week in a faint tone. Redirected output and `NO_COLOR`
 disable automatic color. Use `--color never` for plain text or `--color always`
 to force `rcal`’s built-in 24-bit palette. Without color, today is `[11]`, a
@@ -63,6 +64,14 @@ holiday is `25*`, and today on a holiday is `{25}`. Markers only use the
 spaces between numbers, so columns never shift.
 
 [nerd]: https://www.nerdfonts.com
+
+The 24-bit palette (`--color always`, and interactive mode in terminals that
+set `COLORTERM=truecolor`) has dark and light variants: its teal tones are a
+little lighter on dark backgrounds and a little darker on light ones. `rcal`
+asks the terminal for its background color when one is attached, falls back to
+`COLORFGBG`, and assumes dark otherwise. Set `RCAL_THEME=dark` or
+`RCAL_THEME=light` to choose explicitly and skip the query; a terminal that
+never answers it costs up to a second.
 
 ## Linear planner
 

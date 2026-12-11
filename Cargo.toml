@@ -12,6 +12,7 @@ icu_calendar = { version = "2.4", default-features = false, features = ["compile
 icu_locale = "2.4"
 ratatui = { version = "0.30.2", optional = true }
 supports-color = "3"
+terminal-colorsaurus = "1.0.3"
 terminal_size = "0.4"
 unicode-width = "0.2"
 

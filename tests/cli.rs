@@ -10,6 +10,8 @@ fn run(env: &[(&str, &str)], args: &[&str]) -> Output {
         .env_remove("COLUMNS")
         .env_remove("NO_COLOR")
         .env_remove("RCAL_NERD_FONT")
+        .env_remove("COLORFGBG")
+        .env("RCAL_THEME", "dark")
         .env("RCAL_TODAY", QUIET_TODAY);
     for (key, value) in env {
         command.env(key, value);
@@ -218,7 +220,40 @@ fn red_sundays_follow_the_locale() {
 
     let us = calendar("en_US.UTF-8", &["6", "2026", "--color", "always"]);
     assert!(!us.contains(RED));
-    assert!(us.contains("\x1b[38;2;141;149;163m7\x1b[0m"));
+    assert!(us.contains("\x1b[38;2;128;192;189m7\x1b[0m"));
+}
+
+#[test]
+fn muted_tones_are_teal_and_follow_the_background() {
+    let args = ["6", "2026", "--color", "always"];
+    let theme = |env: &[(&str, &str)]| {
+        let mut all = vec![("LC_ALL", "en_US.UTF-8")];
+        all.extend(env);
+        output_of(run(&all, &args))
+    };
+    // Saturday 6 June: weekend teal, lighter on dark and darker on light.
+    let dark = theme(&[]);
+    assert!(dark.contains("\x1b[38;2;128;192;189m6\x1b[0m"));
+    let light = theme(&[("RCAL_THEME", "light")]);
+    assert!(light.contains("\x1b[38;2;24;88;86m6\x1b[0m"));
+    assert!(light.contains("\x1b[38;2;38;104;102mMo\x1b[0m"));
+
+    // Without RCAL_THEME, piped output falls back to COLORFGBG.
+    let fallback = output_of(
+        Command::new(env!("CARGO_BIN_EXE_rcal"))
+            .env_clear()
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("RCAL_TODAY", QUIET_TODAY)
+            .env("COLORFGBG", "0;15")
+            .args(args)
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(fallback, light);
+
+    // The terminal's own palette uses its cyan for every muted tone.
+    let ansi = calendar("en_US.UTF-8", &["6", "2026"]);
+    assert!(!ansi.contains("\x1b[2m") && !ansi.contains("90m"));
 }
 
 #[test]
@@ -229,7 +264,7 @@ fn adjacent_month_days_fill_the_grid_only_with_color() {
             .lines()
             .nth(2)
             .unwrap()
-            .starts_with(" \x1b[38;2;84;90;102m30\x1b[0m")
+            .starts_with(" \x1b[38;2;62;122;120m30\x1b[0m")
     );
     let plain = calendar("nb_NO.UTF-8", &["12", "2026"]);
     assert!(plain.lines().nth(2).unwrap().starts_with("      1"));
@@ -271,7 +306,7 @@ fn sunday_start_uses_the_week_of_thursday() {
             .lines()
             .nth(2)
             .unwrap()
-            .starts_with("\x1b[38;2;98;104;116m 1\x1b[0m")
+            .starts_with("\x1b[38;2;78;146;144m 1\x1b[0m")
     );
 }
 
@@ -432,11 +467,11 @@ fn linear_layout_marks_today_holidays_past_days_and_weekend_bands() {
     );
     let december = colored.lines().nth(12).unwrap();
     assert!(
-        december.contains("\x1b[38;2;84;90;102m10\x1b[0m"),
+        december.contains("\x1b[38;2;62;122;120m10\x1b[0m"),
         "past days are faint"
     );
     assert!(
-        december.contains(&format!("\x1b[{RED};48;2;36;39;46m13\x1b[0m")),
+        december.contains(&format!("\x1b[{RED};48;2;24;48;48m13\x1b[0m")),
         "banded red Sunday"
     );
     assert!(december.contains("\x1b[1;38;2;27;29;34;48;2;242;184;75m11\x1b[0m"));

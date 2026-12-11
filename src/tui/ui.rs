@@ -403,7 +403,7 @@ mod tests {
         let context = Context {
             week: week_for_locale(Some("nb_NO"), None),
             holidays: Some(Country::Norway),
-            palette: Palette::TrueColor,
+            palette: Palette::TrueColor(crate::theme::Background::Dark),
             today_style: TodayStyle::Pill,
         };
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();

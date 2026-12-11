@@ -265,3 +265,69 @@ today's pill with the semicircle glyphs instead of half blocks.
 - How the semicircles look against the amber background depends on the font.
   Nerd Font "Mono" variants fit them to one cell; with other variants they may
   overhang slightly.
+
+## 2026-12-11 · Teal muted tones, tuned for dark and light backgrounds (26.12.1108)
+
+Requested after review: the greys and faint greys were too dark. Use a dark
+teal instead, slightly lighter on dark backgrounds and slightly darker on
+light ones.
+
+**Done**
+
+- **Truecolor palette.** `Palette::TrueColor` now carries a `Background`
+  (`Dark` or `Light`). Every role has a dark and a light value.
+
+  | Role | Dark background | Light background |
+  |---|---|---|
+  | Weekday labels, secondary text | `#5ea8a6` | `#266866` |
+  | Weekends | `#80c0bd` | `#185856` |
+  | Week numbers | `#4e9290` | `#347674` |
+  | Adjacent and past days | `#3e7a78` | `#3c7674` |
+  | Linear weekend band | `#183030` | `#deeeed` |
+  | Interactive cursor | ink on `#80c0bd` | white on `#266866` |
+
+  On light backgrounds the red (`#c43229`), blue (`#2563ce`) and the amber
+  current-week text (`#a66a12`) also darken to keep their contrast. Today's
+  amber pill is the same in both.
+- **Theme (ANSI) palette.** The `2`, `90` and `2;90` greys are replaced by the
+  terminal's cyan (`36`), with `2;36` for adjacent and past days. A theme
+  picks its own cyan for its background, so this mode follows dark and light
+  themes by itself.
+- **Detection (`Background::detect`):**
+  1. `RCAL_THEME=dark|light`;
+  2. when a terminal is attached, its answer to an OSC 10/11 colour query
+     (new dependency `terminal-colorsaurus` 1.0);
+  3. `COLORFGBG` (background slots 7 and 9–15 are light);
+  4. dark.
+  Piped output never queries. Interactive mode queries before entering raw
+  mode.
+
+**Checked**
+
+- Unit tests:
+  - `RCAL_THEME` and `COLORFGBG` parsing;
+  - every muted role is teal, lighter on dark than on light;
+  - the faintest tone recedes most in both variants.
+- Integration test:
+  - the dark and light values appear in output;
+  - `COLORFGBG=0;15` picks the light palette when piped;
+  - ANSI output no longer uses grey codes.
+- Test runs pin `RCAL_THEME=dark` and clear `COLORFGBG`, so a developer's own
+  terminal can't change results. The truecolor snapshots were regenerated.
+- Pseudo-terminal timing:
+  - a terminal that answers as light → light palette in 0.02 s;
+  - `RCAL_THEME=dark` → no query;
+  - a terminal that never answers → 1.0 s wait (the library's default
+    timeout), then dark.
+- 20 unit and 27 integration tests pass. clippy and rustfmt are clean with
+  default features and with `--no-default-features`.
+
+**Notes**
+
+- The detection timeout stays at the library's 1 s default, because SSH
+  sessions can be slow to answer. Terminals that answer DA1 but not the colour
+  query are detected as unsupported straight away. Only terminals that answer
+  neither pay the wait, and `RCAL_THEME` avoids it.
+- Default output (`--color auto` in a terminal) uses the theme palette, so it
+  gets cyan rather than the exact teal shades. The exact shades need
+  `--color always`, or interactive mode in a truecolor terminal.
