@@ -11,6 +11,8 @@ use crate::theme::{Palette, Role};
 pub struct Span {
     pub text: String,
     pub role: Role,
+    /// Drawn on the weekend band background, where the palette has one.
+    pub band: bool,
 }
 
 /// A line of spans that tracks its visible width, ignoring escapes.
@@ -22,18 +24,23 @@ pub struct Line {
 
 impl Line {
     pub fn push(&mut self, text: &str, role: Role) {
+        self.push_span(text, role, false);
+    }
+
+    pub fn push_span(&mut self, text: &str, role: Role, band: bool) {
         if text.is_empty() {
             return;
         }
         self.width += text.width();
         match self.spans.last_mut() {
             // Merge unstyled runs so padding doesn't fragment lines.
-            Some(last) if role == Role::Plain && last.role == Role::Plain => {
+            Some(last) if role == Role::Plain && last.role == Role::Plain && band == last.band => {
                 last.text.push_str(text)
             }
             _ => self.spans.push(Span {
                 text: text.to_owned(),
                 role,
+                band,
             }),
         }
     }
@@ -63,16 +70,22 @@ impl Line {
 
     pub fn append(&mut self, other: &Line) {
         for span in &other.spans {
-            self.push(&span.text, span.role);
+            self.push_span(&span.text, span.role, span.band);
         }
     }
 
     pub fn to_ansi(&self, palette: Palette) -> String {
         let mut text = String::new();
         for span in &self.spans {
-            match palette.code(span.role) {
-                Some(code) => write!(text, "\x1b[{code}m{}\x1b[0m", span.text).unwrap(),
-                None => text.push_str(&span.text),
+            let band = palette.band().filter(|_| span.band);
+            match (palette.code(span.role), band) {
+                (Some(code), Some(band)) => {
+                    write!(text, "\x1b[{code};{band}m{}\x1b[0m", span.text).unwrap()
+                }
+                (Some(code), None) | (None, Some(code)) => {
+                    write!(text, "\x1b[{code}m{}\x1b[0m", span.text).unwrap()
+                }
+                (None, None) => text.push_str(&span.text),
             }
         }
         let trimmed = text.trim_end_matches(' ').len();

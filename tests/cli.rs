@@ -328,6 +328,81 @@ fn month_range_options_reject_invalid_counts_and_year_view() {
 }
 
 #[test]
+fn linear_layout_alone_shows_the_next_twelve_months() {
+    let planner = calendar_on("2026-12-11", "nb_NO.UTF-8", &["-L"]);
+    let labels: Vec<_> = planner
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .map(|line| line.get(..6).unwrap_or(line).trim())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "2026", "Dec", "2027", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+            "Oct", "Nov"
+        ]
+    );
+    assert!(planner.contains(" 10[11]12 "));
+    assert!(planner.contains("\n 20 days left in 2026\n"));
+    assert_eq!(
+        planner,
+        calendar_on("2026-12-11", "nb_NO.UTF-8", &["--layout", "linear"])
+    );
+}
+
+#[test]
+fn linear_layout_aligns_every_month_on_one_weekday_axis() {
+    let year = calendar("nb_NO.UTF-8", &["-L", "-y", "2026", "--holidays", "no"]);
+    let header = year.lines().next().unwrap();
+    assert!(header.starts_with(" 2026  Mo Tu We Th Fr Sa Su Mo"));
+    assert_eq!(header.chars().count(), 6 + 37 * 3);
+    // 1 January 2026 is a Thursday: the fourth column, ending at 6 + 4·3.
+    let january = year.lines().nth(1).unwrap();
+    assert_eq!(&january[..18], " Jan             1");
+    // Easter 2026: Maundy Thursday to Easter Monday, starred in plain text.
+    assert!(year.lines().nth(4).unwrap().contains(" 2* 3* 4  5* 6* "));
+    assert!(year.contains("\n 12 holidays · 204 days left in 2026\n"));
+
+    let us = calendar("en_US.UTF-8", &["-L", "-y", "2026"]);
+    assert!(us.starts_with(" 2026  Su Mo Tu"));
+}
+
+#[test]
+fn linear_layout_marks_today_holidays_past_days_and_weekend_bands() {
+    let plain = calendar_on(
+        "2026-05-17",
+        "nb_NO.UTF-8",
+        &["-L", "-y", "2026", "--holidays", "no"],
+    );
+    assert!(plain.lines().nth(5).unwrap().contains(" 16{17}18 "));
+
+    let colored = calendar_on(
+        "2026-12-11",
+        "nb_NO.UTF-8",
+        &["-L", "-y", "2026", "--color", "always"],
+    );
+    let december = colored.lines().nth(12).unwrap();
+    assert!(
+        december.contains("\x1b[38;2;84;90;102m10\x1b[0m"),
+        "past days are faint"
+    );
+    assert!(
+        december.contains(&format!("\x1b[{RED};48;2;36;39;46m13\x1b[0m")),
+        "banded red Sunday"
+    );
+    assert!(december.contains("\x1b[1;38;2;27;29;34;48;2;242;184;75m11\x1b[0m"));
+}
+
+#[test]
+fn linear_layout_conflicts_with_other_layouts() {
+    for other in [&["-N"][..], &["-C"], &["--layout", "classic"]] {
+        let mut args = vec!["-L"];
+        args.extend(other);
+        assert!(!rcal("nb_NO.UTF-8", &args).status.success(), "{args:?}");
+    }
+}
+
+#[test]
 fn snapshots() {
     let cases: &[(&str, &[&str])] = &[
         ("classic", &["12", "2026", "--holidays", "no"]),
@@ -335,6 +410,7 @@ fn snapshots() {
         ("ncal", &["5", "2027", "-N", "--holidays", "no"]),
         ("ncal_weeks", &["1", "2021", "-N", "-w"]),
         ("year", &["--year", "2026", "--holidays", "no"]),
+        ("linear", &["-L", "--holidays", "no"]),
     ];
     for (name, args) in cases {
         let env = [

@@ -71,6 +71,7 @@ pub enum Role {
     TodayCap,
     TodayHoliday,
     Adjacent,
+    Past,
 }
 
 impl Palette {
@@ -86,6 +87,15 @@ impl Palette {
                 Self::Theme
             }
             Color::Auto => Self::Plain,
+        }
+    }
+
+    /// Background for weekend columns in the linear layout. Theme palettes
+    /// have no subtle background slot, so only truecolor draws bands.
+    pub fn band(self) -> Option<&'static str> {
+        match self {
+            Self::TrueColor => Some("48;2;36;39;46"),
+            Self::Plain | Self::Theme => None,
         }
     }
 
@@ -106,7 +116,7 @@ impl Palette {
             Role::Today => ("1;30;43", "1;38;2;27;29;34;48;2;242;184;75"),
             Role::TodayCap => ("33", "38;2;242;184;75"),
             Role::TodayHoliday => ("1;4;30;43", "1;4;38;2;27;29;34;48;2;242;184;75"),
-            Role::Adjacent => ("2;90", "38;2;84;90;102"),
+            Role::Adjacent | Role::Past => ("2;90", "38;2;84;90;102"),
         };
         match self {
             Self::Plain => None,

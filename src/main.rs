@@ -6,7 +6,7 @@ mod text;
 mod theme;
 
 use std::env;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
 use chrono::{Datelike, Local, Months, NaiveDate};
@@ -15,7 +15,7 @@ use terminal_size::{Width, terminal_size_of};
 
 use crate::holidays::Country;
 use crate::locale::WeekStart;
-use crate::render::{Layout, View};
+use crate::render::{Layout, Target, View};
 use crate::theme::{Color, Palette, TodayStyle};
 
 #[derive(Parser)]
@@ -61,17 +61,21 @@ struct Args {
     #[arg(short, long)]
     week: bool,
 
-    /// Choose a classic grid or an ncal-style grid
+    /// Choose a classic grid, an ncal-style grid or a linear year planner
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
     layout: Layout,
 
     /// Use the ncal layout (same as --layout ncal)
-    #[arg(short = 'N', conflicts_with_all = ["classic", "layout"])]
+    #[arg(short = 'N', conflicts_with_all = ["classic", "linear", "layout"])]
     ncal: bool,
 
     /// Use the classic layout (same as --layout classic)
-    #[arg(short = 'C', conflicts_with = "layout")]
+    #[arg(short = 'C', conflicts_with_all = ["linear", "layout"])]
     classic: bool,
+
+    /// Use the linear layout (same as --layout linear); alone, it shows the next 12 months
+    #[arg(short = 'L', conflicts_with = "layout")]
+    linear: bool,
 
     /// Mark and list named public holidays for a country
     #[arg(long, value_enum)]
@@ -86,6 +90,20 @@ fn main() -> ExitCode {
     let args = Args::parse();
     let today = today();
     let full_year = args.year.is_some();
+    let layout = if args.ncal {
+        Layout::Ncal
+    } else if args.classic {
+        Layout::Classic
+    } else if args.linear {
+        Layout::Linear
+    } else {
+        args.layout
+    };
+    // The linear planner looks ahead: alone, it shows this month and the next 11.
+    let after = match layout {
+        Layout::Linear if args.month.is_none() && args.before == 0 && args.after == 0 => 11,
+        _ => args.after,
+    };
     let (first, last) = if let Some(year) = args.year {
         let year = year.unwrap_or(today.year());
         (
@@ -100,7 +118,7 @@ fn main() -> ExitCode {
         )
         .unwrap();
         let first = selected.checked_sub_months(Months::new(args.before));
-        let last = selected.checked_add_months(Months::new(args.after));
+        let last = selected.checked_add_months(Months::new(after));
         match (first, last) {
             (Some(first), Some(last)) if first.year() >= 1 && last.year() <= 9999 => (first, last),
             _ => Args::command()
@@ -113,13 +131,6 @@ fn main() -> ExitCode {
     };
 
     let week = locale::week(args.week_start);
-    let layout = if args.ncal {
-        Layout::Ncal
-    } else if args.classic {
-        Layout::Classic
-    } else {
-        args.layout
-    };
     let stdout = io::stdout();
     let palette = Palette::detect(args.color);
     let width = terminal_size_of(&stdout)
@@ -134,7 +145,14 @@ fn main() -> ExitCode {
         palette,
         today_style: TodayStyle::detect(palette),
     }
-    .render(first..=last, full_year, width);
+    .render(
+        first..=last,
+        full_year,
+        &Target {
+            width,
+            terminal: stdout.is_terminal(),
+        },
+    );
 
     match stdout.lock().write_all(output.as_bytes()) {
         Ok(()) => ExitCode::SUCCESS,

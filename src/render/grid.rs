@@ -44,7 +44,7 @@ impl View {
         let mut lines = vec![self.title(first, in_year, width, &grid)];
 
         match self.layout {
-            Layout::Classic => {
+            Layout::Classic | Layout::Linear => {
                 let mut headings = Line::default();
                 for (index, day) in self.week.days.into_iter().enumerate() {
                     headings.pad_to(start + index * cw);
@@ -143,21 +143,24 @@ impl View {
 
     pub(super) fn panel_width(&self, density: Density) -> usize {
         let columns = match self.layout {
-            Layout::Classic => 7,
+            Layout::Classic | Layout::Linear => 7,
             Layout::Ncal => 6,
         };
         self.date_start() + (columns - 1) * density.cell_width() + 2
     }
 
     fn weekday(&self, line: &mut Line, day: Weekday) {
-        let role = if self.week.tone(day) == crate::locale::DayTone::Red {
+        line.push(weekday_label(day), self.weekday_role(day));
+    }
+
+    pub(super) fn weekday_role(&self, day: Weekday) -> Role {
+        if self.week.tone(day) == crate::locale::DayTone::Red {
             Role::RedLabel
         } else if self.week.is_weekend(day) {
             Role::WeekendLabel
         } else {
             Role::WeekdayLabel
-        };
-        line.push(weekday_label(day), role);
+        }
     }
 
     fn cell(&self, line: &mut Line, day: &Day, at: usize) {

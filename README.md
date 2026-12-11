@@ -20,6 +20,8 @@ rcal --year                        # Current year
 rcal --year 2026                   # All of 2026
 rcal -N                            # ncal layout: weekdays down the left
 rcal -C                            # Classic layout: weekdays across the top
+rcal -L                            # Linear planner: the next 12 months
+rcal -L -y 2027 --holidays no      # All of 2027 on one weekday axis
 rcal -w                            # Show ISO week numbers
 rcal --week-start sunday           # Override the locale's first weekday
 rcal 5 2027 --holidays norway      # Mark and list Norwegian holidays in May
@@ -31,8 +33,8 @@ Use `-B` (`--before`) and `-A` (`--after`) to add months on either side of the
 selected month, or the current month if none is specified. They work together
 but cannot be combined with `--year`. The range must stay within years 1–9999.
 
-The default layout is classic. Use `--layout ncal` or `--layout classic` for
-the long forms of `-N` and `-C`. Multi-month views fit one to three months
+The default layout is classic. Use `--layout ncal`, `--layout classic` or
+`--layout linear` for the long forms of `-N`, `-C` and `-L`. Multi-month views fit one to three months
 across, depending on terminal width; `--year` uses narrower cells so three
 months fit across 80 columns. When output is piped, `COLUMNS` sets the width.
 The locale determines the first weekday, which days count as the weekend and
@@ -55,6 +57,17 @@ disable automatic color. Use `--color never` for plain text or `--color always`
 to force `rcal`’s built-in 24-bit palette. Without color, today is `[11]`, a
 holiday is `25*`, and today on a holiday is `{25}`. Markers only use the
 spaces between numbers, so columns never shift.
+
+## Linear planner
+
+`-L` (`--layout linear`) draws one row per month on a shared weekday axis, so
+dates on the same weekday line up across the year, like a wall planner. On its
+own it shows the current month and the next 11; `--year`, a month and year, and
+`-B`/`-A` select other ranges. Weekend columns get a faint band in 24-bit
+color, past days fade, and a summary counts holidays and the days left in the
+year. A full year needs 118 columns. In a narrower terminal `rcal` shows the
+same months as a compact grid and explains why on stderr; piped output always
+uses the linear layout.
 
 ## Public holidays
 

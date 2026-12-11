@@ -33,6 +33,11 @@ impl HolidaySet {
         self.0.is_empty()
     }
 
+    /// Number of holiday names in view; a shared date counts each name.
+    pub fn len(&self) -> usize {
+        self.0.values().map(Vec::len).sum()
+    }
+
     /// Every holiday in date order, one entry per name.
     pub fn iter(&self) -> impl Iterator<Item = (NaiveDate, &'static str)> + '_ {
         self.0
@@ -47,6 +52,7 @@ pub struct Day {
     pub date: NaiveDate,
     pub in_month: bool,
     pub today: bool,
+    pub past: bool,
     pub holiday: bool,
     pub weekend: bool,
     pub red: bool,
@@ -64,6 +70,7 @@ impl Day {
             date,
             in_month: date.month() == month,
             today: date == today,
+            past: date < today,
             holiday: holidays.contains(date),
             weekend: week.is_weekend(date.weekday()),
             red: week.tone(date.weekday()) == DayTone::Red,

@@ -84,3 +84,49 @@ the plan.
   same gap. Today wins, so the `*` is dropped (`25{26}27`). In colour there's
   no conflict.
 - In plain output, the holiday heading says `(marked *)` to explain the marker.
+
+## 2026-12-11 · Phase 3: Option C, linear year (26.12.1105)
+
+**Done**
+
+- `Layout::Linear`, with `--layout linear` and `-L`. It conflicts with
+  `-N`/`-C`/`--layout`, like the other shortcuts.
+- `rcal -L` alone shows the current month and the next 11 (an implicit `-A 11`
+  when no month, `-B` or `-A` is given). `-L -y YEAR`, `MONTH YEAR` and
+  `-B`/`-A` select other ranges.
+- `render/linear.rs` puts one row per month on a shared weekday axis, with the
+  number of columns taken from the range (37 for a whole year).
+  - The starting year sits in the header's label area, and a dim year line
+    appears before each January when the range crosses years.
+  - Each cell's leading gap is also the previous cell's trailing gap. Today's
+    opening marker outranks a closing marker or a `*`.
+  - Past days use a new `Past` role. Holidays stay red even when past.
+  - Weekend columns are banded in truecolor using a new `band` flag on `Span`;
+    theme mode has no bands.
+  - The legend uses the real styles (colour only), followed by a summary:
+    `12 holidays · 20 days left in 2026`.
+- Narrow terminals: when stdout is a terminal narrower than required, rcal
+  prints the same months as a compact classic grid, with a note on stderr.
+  Piped output always gets the linear layout.
+- Refactor: `View::render` builds `Vec<Line>` for every layout, and the grid
+  code moved into `View::grid`. A `Target { width, terminal }` replaces the
+  bare width.
+
+**Checked**
+
+- 4 new integration tests (default range and year lines, the column alignment of
+  1 January 2026, today/holiday/past/band styling, flag conflicts) and 2 new
+  snapshots (`-L --holidays no`, plain and truecolor). A unit test covers
+  `fits`/`width`.
+- The fallback was checked by hand in a pseudo-terminal: at 80 columns the note
+  and compact grid appear, and when piped the linear layout is printed.
+- 23 integration and 4 unit tests pass. clippy and rustfmt are clean.
+
+**Differences from the plan**
+
+- The plan said 117 columns. The real requirement is 118, because today's
+  right cap can sit one column past the last cell. The fit check uses 118 so a
+  Sunday "today" never wraps.
+- The fallback grid uses the compact density, so 12 months fit three across in
+  80 columns. When the today summary doesn't fit the narrow title, it's left
+  out.

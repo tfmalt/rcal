@@ -37,6 +37,7 @@ pub enum DayTone {
     Red,
 }
 
+#[derive(Clone)]
 pub struct Week {
     pub days: [Weekday; 7],
     weekend: [bool; 7],

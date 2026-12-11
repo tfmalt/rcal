@@ -1,5 +1,6 @@
 mod footer;
 mod grid;
+mod linear;
 
 use std::fmt::Write as _;
 use std::ops::RangeInclusive;
@@ -21,8 +22,10 @@ const PANEL_GAP: usize = 3;
 pub enum Layout {
     Classic,
     Ncal,
+    Linear,
 }
 
+#[derive(Clone)]
 pub struct View {
     pub today: NaiveDate,
     pub week: Week,
@@ -33,49 +36,98 @@ pub struct View {
     pub today_style: TodayStyle,
 }
 
+/// Where the output goes, which decides how much room a layout has.
+pub struct Target {
+    /// Terminal width, or `COLUMNS` when piped.
+    pub width: Option<usize>,
+    /// Whether stdout is a terminal; piped output never falls back.
+    pub terminal: bool,
+}
+
 impl View {
     pub fn render(
         &self,
         months: RangeInclusive<NaiveDate>,
         full_year: bool,
-        width: Option<usize>,
+        target: &Target,
     ) -> String {
         let first = *months.start();
-        let last = *months.end();
-        let end = last + Months::new(1);
+        let end = *months.end() + Months::new(1);
         let holidays = HolidaySet::new(self.holidays, first..end);
-        let density = if full_year {
-            Density::Compact
+        let month_list = linear::months(first, end);
+
+        let mut lines = if let Layout::Linear = self.layout {
+            let required = linear::width(linear::columns(&month_list, self));
+            match target.width {
+                Some(width) if target.terminal && !linear::fits(width, required) => {
+                    eprintln!(
+                        "rcal: linear layout needs {required} columns; showing the month grid"
+                    );
+                    let grid = View {
+                        layout: Layout::Classic,
+                        ..self.clone()
+                    };
+                    let density = if month_list.len() > 1 {
+                        Density::Compact
+                    } else {
+                        Density::Comfortable
+                    };
+                    grid.grid(&month_list, full_year, density, target.width, &holidays)
+                }
+                _ => linear::render(self, &month_list, first..end, &holidays),
+            }
         } else {
-            Density::Comfortable
+            let density = if full_year {
+                Density::Compact
+            } else {
+                Density::Comfortable
+            };
+            self.grid(&month_list, full_year, density, target.width, &holidays)
         };
+
+        lines.extend(footer::render(self, first..end, &holidays));
+        let mut output = String::new();
+        for line in lines {
+            writeln!(output, "{}", line.to_ansi(self.palette)).unwrap();
+        }
+        output
+    }
+
+    /// Month panels in rows of up to three, as wide as the terminal allows.
+    fn grid(
+        &self,
+        months: &[NaiveDate],
+        full_year: bool,
+        density: Density,
+        width: Option<usize>,
+        holidays: &HolidaySet,
+    ) -> Vec<Line> {
         let panel_width = self.panel_width(density);
         let stride = panel_width + PANEL_GAP;
-        let columns = if first == last {
+        let columns = if months.len() == 1 {
             1
         } else {
             width.map_or(3, |width| ((width + PANEL_GAP) / stride).clamp(1, 3))
         };
-        let panels: Vec<_> = std::iter::successors(Some(first), |month| {
-            month.checked_add_months(Months::new(1))
-        })
-        .take_while(|month| *month < end)
-        .map(|month| self.month(month, full_year, density, &holidays))
-        .collect();
+        let panels: Vec<_> = months
+            .iter()
+            .map(|month| self.month(*month, full_year, density, holidays))
+            .collect();
 
-        let mut output = String::new();
+        let mut lines = Vec::new();
         if full_year {
             let width = columns * stride - PANEL_GAP;
-            let year = first.year().to_string();
+            let year = months[0].year().to_string();
             let mut heading = Line::default();
             heading.pad_to((width - year.width()) / 2);
             heading.push(&year, Role::Title);
-            writeln!(output, "{}\n", heading.to_ansi(self.palette)).unwrap();
+            lines.push(heading);
+            lines.push(Line::default());
         }
 
         for (index, row) in panels.chunks(columns).enumerate() {
             if index > 0 {
-                output.push('\n');
+                lines.push(Line::default());
             }
             let height = row.iter().map(Vec::len).max().unwrap();
             for line_index in 0..height {
@@ -86,13 +138,9 @@ impl View {
                         line.append(part);
                     }
                 }
-                writeln!(output, "{}", line.to_ansi(self.palette)).unwrap();
+                lines.push(line);
             }
         }
-
-        for line in footer::render(self, first..end, &holidays) {
-            writeln!(output, "{}", line.to_ansi(self.palette)).unwrap();
-        }
-        output
+        lines
     }
 }
