@@ -39,8 +39,8 @@ the displayed week’s Thursday, even when the grid starts on a different day.
 Thin dividers separate headers from dates in both layouts, even without color.
 
 By default, `rcal` uses your terminal’s ANSI theme colors. Public holidays have
-a bright cyan background, and today is highlighted by reversing the foreground
-and background.
+a bright cyan background; today has a bright black background. When today is
+also a holiday, it keeps the bright black background and uses bright cyan text.
 Redirected output and `NO_COLOR` disable automatic color. Use `--color never`
 for plain text or `--color always` to force `rcal`’s built-in 24-bit palette.
 The date markers also work without color: `◂` today, `◦` holiday, `⟐` both.
