@@ -405,6 +405,11 @@ Scripts detect a cancel by checking for empty output:
 
 ## Phase 5: Polish (optional, after the three releases)
 
+> **Status:** all four items were done in 26.12.1108–26.12.1112; see
+> `docs/implementation-log.md`. The light palette is chosen with
+> `--background`. `--theme` now chooses between rcal's palette and the
+> terminal's colours.
+
 - `--today-style pill|block|bracket` for terminals whose fonts draw
   half-blocks badly, if users report it. Wait for reports before adding a flag.
 - A config file (`~/.config/rcal/config.toml`) for the default layout,

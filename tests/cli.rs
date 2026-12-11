@@ -701,6 +701,41 @@ fn config_mistakes_are_reported_with_the_file() {
 }
 
 #[test]
+fn prints_completions_and_a_manual_page() {
+    for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
+        let script = calendar("en_US.UTF-8", &["--completions", shell]);
+        assert!(script.contains("today-style"), "{shell}");
+    }
+    let zsh = calendar("en_US.UTF-8", &["--completions", "zsh"]);
+    assert!(
+        zsh.contains("classic") && zsh.contains("terminal"),
+        "values complete too"
+    );
+
+    let man = calendar("en_US.UTF-8", &["--man"]);
+    assert!(man.starts_with(".ie"));
+    for section in [
+        "NAME",
+        "SYNOPSIS",
+        "OPTIONS",
+        "ENVIRONMENT",
+        "FILES",
+        "EXIT STATUS",
+    ] {
+        assert!(man.contains(&format!(".SH {section}")), "{section}");
+    }
+
+    // Settings from the environment, such as RCAL_THEME, don't get in the way.
+    let themed = output_of(run(&[("RCAL_THEME", "terminal")], &["--man"]));
+    assert_eq!(themed, man);
+    assert!(
+        !rcal("en_US.UTF-8", &["--completions", "tcsh"])
+            .status
+            .success()
+    );
+}
+
+#[test]
 fn snapshots() {
     let cases: &[(&str, &[&str])] = &[
         ("classic", &["12", "2026", "--holidays", "no"]),

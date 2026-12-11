@@ -465,3 +465,53 @@ already done in 26.12.1108.
   results.
 - 24 unit and 33 integration tests pass with default features; 11 unit and 33
   integration tests pass without them. clippy and rustfmt are clean.
+
+## 2026-12-11 · Phase 5: shell completions and man page (26.12.1112)
+
+**Done**
+
+- `--completions <SHELL>` prints a completion script for bash, zsh, fish,
+  elvish or powershell, using `clap_complete`. Option values (layouts, themes,
+  countries…) complete too.
+- `--man` prints a roff manual page. clap_mangen generates the name, synopsis,
+  options and version. rcal adds ENVIRONMENT, FILES, EXIT STATUS and SEE ALSO
+  sections, which `--help` has no room for.
+- Both are generated at runtime instead of in `build.rs`, so they always
+  match the binary and packagers need no extra build step. Both run before
+  the config file is read, so a broken config can't stop them. A closed pipe
+  (`rcal --man | head`) exits quietly.
+- README: an install snippet for each shell and for the man page.
+
+**Checked**
+
+- An integration test covers:
+  - all five shells mention `today-style`;
+  - zsh completes values;
+  - the man page has all its sections;
+  - `RCAL_THEME` in the environment doesn't change the output;
+  - an unknown shell is rejected.
+- The man page renders cleanly with `mandoc -T utf8`. Its only warnings are
+  about clap_mangen's own `.br`/`.sp` spacing.
+- 24 unit and 34 integration tests pass with default features; 11 unit and 34
+  integration tests pass without them. clippy and rustfmt are clean in both
+  builds.
+
+**Problems found**
+
+- First version: both flags were `exclusive = true`, so other arguments would
+  be rejected. The test caught that clap counts environment-sourced values as
+  arguments: anyone with `RCAL_THEME` or `RCAL_BACKGROUND` in their profile
+  would have got a usage error. The flags are now ordinary options; when they
+  are present the other arguments are ignored.
+
+## 2026-12-11 · Status: plan complete
+
+Every phase in `docs/terminal-ui-plan.md` is done on `terminal-ui`
+(26.12.1103 to 26.12.1112). The branch hasn't been pushed or merged.
+
+**Still needs a human eye before merging**
+
+- The Nerd Font round pill and half-block caps in your font.
+- rcal's teal palette on a light background (dark was checked in Ghostty).
+- The 256-colour fallback in a terminal without truecolor (e.g. Terminal.app).
+- The interactive view (`rcal -i`) at a few window sizes.

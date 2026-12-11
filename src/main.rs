@@ -69,6 +69,14 @@ struct Args {
     #[arg(long, overrides_with = "week")]
     no_week: bool,
 
+    /// Print a completion script for a shell and exit
+    #[arg(long, value_name = "SHELL")]
+    completions: Option<clap_complete::Shell>,
+
+    /// Print the manual page (roff) and exit
+    #[arg(long)]
+    man: bool,
+
     /// Choose a classic grid, an ncal-style grid or a linear year planner
     #[arg(long, value_enum, default_value_t = Layout::Classic)]
     layout: Layout,
@@ -122,6 +130,20 @@ struct Args {
 fn main() -> ExitCode {
     let matches = Args::command().get_matches();
     let mut args = Args::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    if let Some(shell) = args.completions {
+        clap_complete::generate(shell, &mut Args::command(), "rcal", &mut io::stdout());
+        return ExitCode::SUCCESS;
+    }
+    if args.man {
+        return match man_page(&mut io::stdout()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("rcal: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if let Err(error) = apply_config(&mut args, &matches) {
         eprintln!("rcal: {error}");
         return ExitCode::from(2);
@@ -357,3 +379,47 @@ fn apply_config(args: &mut Args, matches: &ArgMatches) -> Result<(), config::Err
     }
     Ok(())
 }
+
+/// The manual page: clap's sections plus the environment and files that
+/// `--help` has no room for.
+fn man_page(out: &mut dyn io::Write) -> io::Result<()> {
+    let man = clap_mangen::Man::new(Args::command());
+    man.render_title(out)?;
+    man.render_name_section(out)?;
+    man.render_synopsis_section(out)?;
+    man.render_description_section(out)?;
+    man.render_options_section(out)?;
+    out.write_all(MAN_EXTRA.as_bytes())?;
+    man.render_version_section(out)
+}
+
+const MAN_EXTRA: &str = r#".SH ENVIRONMENT
+.TP
+\fBRCAL_THEME\fR, \fBRCAL_BACKGROUND\fR, \fBRCAL_TODAY_STYLE\fR
+Defaults for \fB\-\-theme\fR, \fB\-\-background\fR and \fB\-\-today\-style\fR.
+.TP
+\fBRCAL_NERD_FONT\fR
+Set to 1 when the terminal font is a Nerd Font, to round today's pill.
+.TP
+\fBRCAL_CONFIG\fR
+Read this config file instead; empty to read none.
+.TP
+\fBNO_COLOR\fR
+Disable automatic color.
+.TP
+\fBLC_ALL\fR, \fBLC_TIME\fR, \fBLANG\fR
+Locale for month and weekday names, the first day of the week, the weekend,
+red days and default holidays.
+.SH FILES
+.TP
+\fI$XDG_CONFIG_HOME/rcal/config.toml\fR, \fI~/.config/rcal/config.toml\fR
+Defaults. Each key is a long option's name, for example
+\fBlayout = "ncal"\fR or \fBweek = true\fR. The command line wins over the
+environment, which wins over the file.
+.SH EXIT STATUS
+0 on success, including when \fB\-i\fR is closed with q or Esc; 1 on an
+error; 2 on invalid arguments or configuration; 130 when \fB\-i\fR is
+interrupted with Ctrl\-C.
+.SH SEE ALSO
+\fBcal\fR(1), \fBncal\fR(1)
+"#;

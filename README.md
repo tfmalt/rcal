@@ -148,6 +148,20 @@ Options on the command line win over environment variables (`RCAL_THEME`,
 an empty value to ignore the file. Unknown keys and invalid values are
 reported with the file’s path and stop `rcal` with status 2.
 
+## Shell completions and manual page
+
+`rcal` prints its own completion scripts and manual page:
+
+```sh
+rcal --completions zsh > ~/.zfunc/_rcal       # or bash, fish, elvish, powershell
+rcal --completions bash > ~/.local/share/bash-completion/completions/rcal
+rcal --completions fish > ~/.config/fish/completions/rcal.fish
+rcal --man > ~/.local/share/man/man1/rcal.1
+```
+
+Completions include each option’s values, such as layouts, themes and
+holiday countries.
+
 ## Public holidays
 
 `--holidays norway` (or `--holidays no`) marks named Norwegian public holidays
