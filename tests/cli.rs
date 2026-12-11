@@ -12,6 +12,7 @@ fn run(env: &[(&str, &str)], args: &[&str]) -> Output {
         .env_remove("RCAL_NERD_FONT")
         .env_remove("COLORFGBG")
         .env_remove("RCAL_THEME")
+        .env_remove("RCAL_TODAY_STYLE")
         .env("RCAL_BACKGROUND", "dark")
         .env("RCAL_TODAY", QUIET_TODAY);
     for (key, value) in env {
@@ -145,6 +146,55 @@ fn nerd_fonts_get_a_round_pill_in_the_same_columns() {
         &args,
     ));
     assert!(!console.contains('\u{e0b6}'));
+}
+
+#[test]
+fn today_style_can_be_chosen() {
+    let today = |extra: &[&str], env: &[(&str, &str)]| {
+        let mut args = vec!["--color", "always"];
+        args.extend(extra);
+        let mut all = vec![("LC_ALL", "nb_NO.UTF-8"), ("RCAL_TODAY", "2026-12-11")];
+        all.extend(env);
+        output_of(run(&all, &args))
+    };
+    let amber = "\x1b[38;2;242;184;75m";
+    let pill = "1;38;2;27;29;34;48;2;242;184;75m";
+    assert!(today(&["--today-style", "round"], &[]).contains(&format!("{amber}\u{e0b6}")));
+    assert!(
+        today(&["--today-style", "pill"], &[("RCAL_NERD_FONT", "1")])
+            .contains(&format!("{amber}▐"))
+    );
+    assert!(
+        today(&["--today-style", "block"], &[])
+            .contains(&format!("\x1b[{pill} \x1b[0m\x1b[{pill}11"))
+    );
+    let bracket = today(&["--today-style", "bracket"], &[]);
+    assert!(bracket.contains(&format!("[\x1b[{pill}11\x1b[0m]")));
+    assert_eq!(today(&[], &[("RCAL_TODAY_STYLE", "bracket")]), bracket);
+
+    // The pill styles need color; plain output keeps brackets.
+    let plain = calendar_on("2026-12-11", "nb_NO.UTF-8", &["--today-style", "round"]);
+    assert!(plain.contains("[11]"));
+    assert!(
+        !rcal("nb_NO.UTF-8", &["--today-style", "oval"])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn background_can_be_chosen_with_a_flag() {
+    let args = ["6", "2026", "--color", "always"];
+    let mut light = args.to_vec();
+    light.extend(["--background", "light"]);
+    assert_eq!(
+        calendar("en_US.UTF-8", &light),
+        output_of(run(
+            &[("LC_ALL", "en_US.UTF-8"), ("RCAL_BACKGROUND", "light")],
+            &args
+        ))
+    );
+    assert!(calendar("en_US.UTF-8", &light).contains("38;2;24;88;86m6"));
 }
 
 #[test]

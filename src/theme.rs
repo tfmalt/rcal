@@ -78,16 +78,23 @@ pub enum Background {
     Light,
 }
 
+/// `--background`: which variant of rcal's palette to use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum BackgroundChoice {
+    /// Ask the terminal, then `COLORFGBG`; dark if neither says.
+    Auto,
+    Dark,
+    Light,
+}
+
 impl Background {
-    /// `RCAL_BACKGROUND=dark|light` wins; then the terminal's answer when one
-    /// is attached; then `COLORFGBG`; dark if nothing says otherwise.
-    pub fn detect(terminal: bool) -> Self {
-        if let Some(background) = std::env::var("RCAL_BACKGROUND")
-            .ok()
-            .as_deref()
-            .and_then(Self::parse)
-        {
-            return background;
+    /// An explicit choice wins; then the terminal's answer when one is
+    /// attached; then `COLORFGBG`; dark if nothing says otherwise.
+    pub fn detect(choice: BackgroundChoice, terminal: bool) -> Self {
+        match choice {
+            BackgroundChoice::Dark => return Self::Dark,
+            BackgroundChoice::Light => return Self::Light,
+            BackgroundChoice::Auto => {}
         }
         if terminal {
             use terminal_colorsaurus::{QueryOptions, ThemeMode, theme_mode};
@@ -102,14 +109,6 @@ impl Background {
             .as_deref()
             .and_then(Self::from_colorfgbg)
             .unwrap_or(Self::Dark)
-    }
-
-    fn parse(value: &str) -> Option<Self> {
-        match value.to_ascii_lowercase().as_str() {
-            "dark" => Some(Self::Dark),
-            "light" => Some(Self::Light),
-            _ => None,
-        }
     }
 
     /// `COLORFGBG` is `fg;bg` (sometimes `fg;default;bg`) in ANSI slots, set by
@@ -138,11 +137,38 @@ pub enum TodayStyle {
     Bracket,
 }
 
+/// `--today-style`: how to mark today.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum TodayChoice {
+    /// A pill in color (round with `RCAL_NERD_FONT=1`), brackets without.
+    Auto,
+    /// Nerd Font semicircle caps.
+    Round,
+    /// Half-block caps.
+    Pill,
+    /// A plain block of background color.
+    Block,
+    /// `[11]`, even in color.
+    Bracket,
+}
+
 impl TodayStyle {
-    pub fn detect(palette: Palette) -> Self {
-        match palette {
-            Palette::Plain => Self::Bracket,
-            _ => Self::colored(),
+    /// The pill and block styles need color, so plain output always uses
+    /// brackets whatever was chosen.
+    pub fn detect(palette: Palette, choice: TodayChoice) -> Self {
+        match (palette, choice) {
+            (Palette::Plain, _) | (_, TodayChoice::Bracket) => Self::Bracket,
+            (_, choice) => Self::chosen(choice),
+        }
+    }
+
+    fn chosen(choice: TodayChoice) -> Self {
+        match choice {
+            TodayChoice::Auto => Self::colored(),
+            TodayChoice::Round => Self::Round,
+            TodayChoice::Pill => Self::Pill,
+            TodayChoice::Block => Self::Block,
+            TodayChoice::Bracket => Self::Bracket,
         }
     }
 
@@ -180,10 +206,11 @@ fn nerd_font() -> bool {
 impl TodayStyle {
     /// The interactive view always has a screen to paint on, so without
     /// color it still uses reverse video rather than brackets.
-    pub fn detect_interactive(palette: Palette) -> Self {
-        match palette {
-            Palette::Plain => Self::Block,
-            _ => Self::colored(),
+    pub fn detect_interactive(palette: Palette, choice: TodayChoice) -> Self {
+        match (palette, choice) {
+            (_, TodayChoice::Bracket) => Self::Bracket,
+            (Palette::Plain, _) => Self::Block,
+            (_, choice) => Self::chosen(choice),
         }
     }
 }
@@ -192,12 +219,12 @@ impl TodayStyle {
 impl Palette {
     /// Color for the interactive view, which draws on the terminal even when
     /// stdout is captured by a script.
-    pub fn detect_interactive(color: Color, theme: Theme) -> Self {
+    pub fn detect_interactive(color: Color, theme: Theme, background: BackgroundChoice) -> Self {
         match color {
             Color::Never => Self::Plain,
             Color::Auto if std::env::var_os("NO_COLOR").is_some() => Self::Plain,
-            Color::Always => Self::for_theme(theme, Depth::TrueColor, true),
-            Color::Auto => Self::for_theme(theme, Depth::interactive(), true),
+            Color::Always => Self::for_theme(theme, Depth::TrueColor, background, true),
+            Color::Auto => Self::for_theme(theme, Depth::interactive(), background, true),
         }
     }
 }
@@ -241,18 +268,21 @@ pub enum Role {
 
 impl Palette {
     /// Color for printed output.
-    pub fn detect(color: Color, theme: Theme) -> Self {
+    pub fn detect(color: Color, theme: Theme, background: BackgroundChoice) -> Self {
         let terminal = io::stdout().is_terminal();
         let level = supports_color::on(supports_color::Stream::Stdout).filter(|_| terminal);
         match (color, level) {
             (Color::Never, _) => Self::Plain,
             (Color::Auto, _) if std::env::var_os("NO_COLOR").is_some() => Self::Plain,
             (Color::Auto, None) => Self::Plain,
-            (Color::Auto, Some(level)) => Self::for_theme(theme, Depth::from_level(level), true),
+            (Color::Auto, Some(level)) => {
+                Self::for_theme(theme, Depth::from_level(level), background, true)
+            }
             // Forced color: trust the terminal with 24-bit unless it said less.
             (Color::Always, level) => Self::for_theme(
                 theme,
                 level.map_or(Depth::TrueColor, Depth::from_level),
+                background,
                 terminal,
             ),
         }
@@ -261,11 +291,15 @@ impl Palette {
     /// rcal's palette at the best depth the terminal has. A 16-color
     /// terminal can't show rcal's tones, so it gets its own colors instead.
     /// The background is only looked up when rcal's palette is used.
-    fn for_theme(theme: Theme, depth: Depth, terminal: bool) -> Self {
+    fn for_theme(theme: Theme, depth: Depth, background: BackgroundChoice, terminal: bool) -> Self {
         match (theme, depth) {
             (Theme::Terminal, _) | (Theme::Rcal, Depth::Ansi16) => Self::Terminal,
-            (Theme::Rcal, Depth::TrueColor) => Self::TrueColor(Background::detect(terminal)),
-            (Theme::Rcal, Depth::Ansi256) => Self::Ansi256(Background::detect(terminal)),
+            (Theme::Rcal, Depth::TrueColor) => {
+                Self::TrueColor(Background::detect(background, terminal))
+            }
+            (Theme::Rcal, Depth::Ansi256) => {
+                Self::Ansi256(Background::detect(background, terminal))
+            }
         }
     }
 
@@ -406,10 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn background_from_rcal_theme_and_colorfgbg() {
-        assert_eq!(Background::parse("Light"), Some(Background::Light));
-        assert_eq!(Background::parse("dark"), Some(Background::Dark));
-        assert_eq!(Background::parse("auto"), None);
+    fn background_from_colorfgbg() {
         assert_eq!(Background::from_colorfgbg("15;0"), Some(Background::Dark));
         assert_eq!(Background::from_colorfgbg("0;15"), Some(Background::Light));
         assert_eq!(
@@ -443,5 +474,38 @@ mod tests {
         // The faintest tone recedes most: darkest on dark, lightest on light.
         assert_eq!(dark.iter().min(), Some(&dark[0]));
         assert_eq!(light.iter().max(), Some(&light[0]));
+    }
+}
+
+#[cfg(test)]
+mod today_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_styles_need_color_except_brackets() {
+        let color = Palette::TrueColor(Background::Dark);
+        assert_eq!(
+            TodayStyle::detect(color, TodayChoice::Round),
+            TodayStyle::Round
+        );
+        assert_eq!(
+            TodayStyle::detect(color, TodayChoice::Block),
+            TodayStyle::Block
+        );
+        assert_eq!(
+            TodayStyle::detect(color, TodayChoice::Bracket),
+            TodayStyle::Bracket
+        );
+        for choice in [
+            TodayChoice::Auto,
+            TodayChoice::Round,
+            TodayChoice::Pill,
+            TodayChoice::Block,
+        ] {
+            assert_eq!(
+                TodayStyle::detect(Palette::Plain, choice),
+                TodayStyle::Bracket
+            );
+        }
     }
 }

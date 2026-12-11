@@ -54,7 +54,9 @@ By default, `rcal` uses its own color theme. Today is an amber pill
 (`▐11▌`); without a UTF-8 locale, or on the Linux console, the background
 fills the spaces around the number instead. Terminals can’t report their font,
 so if yours uses a [Nerd Font][nerd], set `RCAL_NERD_FONT=1` in your shell
-profile to round the pill with its semicircle glyphs. Public holidays are red,
+profile to round the pill with its semicircle glyphs. To pick a style
+yourself, use `--today-style round`, `pill`, `block` or `bracket` (or
+`RCAL_TODAY_STYLE`). Without color, today is always bracketed. Public holidays are red,
 bold and underlined; weekends, labels and other secondary text are teal. In
 color, days from the adjacent months fill out each week in a faint tone.
 
@@ -71,8 +73,8 @@ only use the spaces between numbers, so columns never shift.
 nearest 256-color shades in terminals that only support those. Its teal tones
 are a little lighter on dark backgrounds and a little darker on light ones:
 `rcal` asks the terminal for its background color, falls back to `COLORFGBG`,
-and assumes dark otherwise. Set `RCAL_BACKGROUND=dark` or `light` to choose
-and skip the question; a terminal that never answers it costs up to a second.
+and assumes dark otherwise. Use `--background dark` or `light` (or
+`RCAL_BACKGROUND`) to choose and skip the question; a terminal that never answers it costs up to a second.
 
 `--theme terminal` (or `system`) uses the terminal’s 16 ANSI colors instead,
 so the calendar follows its theme exactly. Themes are free to remap those

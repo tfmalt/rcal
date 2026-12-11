@@ -18,7 +18,7 @@ use terminal_size::{Width, terminal_size_of};
 use crate::holidays::Country;
 use crate::locale::WeekStart;
 use crate::render::{Layout, Target, View};
-use crate::theme::{Color, Palette, Theme, TodayStyle};
+use crate::theme::{BackgroundChoice, Color, Palette, Theme, TodayChoice, TodayStyle};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -91,6 +91,14 @@ struct Args {
     #[arg(long, value_enum, env = "RCAL_THEME", default_value_t = Theme::Rcal)]
     theme: Theme,
 
+    /// Background that rcal's theme is tuned for; auto asks the terminal
+    #[arg(long, value_enum, env = "RCAL_BACKGROUND", default_value_t = BackgroundChoice::Auto)]
+    background: BackgroundChoice,
+
+    /// How to mark today; auto uses a pill in color (round with RCAL_NERD_FONT=1) and brackets without
+    #[arg(long, value_enum, env = "RCAL_TODAY_STYLE", default_value_t = TodayChoice::Auto)]
+    today_style: TodayChoice,
+
     /// Browse the calendar full-screen; Enter prints the selected date, q or Esc exits without one
     #[arg(short, long)]
     interactive: bool,
@@ -154,7 +162,7 @@ fn main() -> ExitCode {
         return interactive(&args, week, layout, today, first..last + Months::new(1));
     }
     let stdout = io::stdout();
-    let palette = Palette::detect(args.color, args.theme);
+    let palette = Palette::detect(args.color, args.theme, args.background);
     let width = terminal_size_of(&stdout)
         .map(|(Width(width), _)| usize::from(width))
         .or_else(|| env::var("COLUMNS").ok()?.parse().ok());
@@ -165,7 +173,7 @@ fn main() -> ExitCode {
         layout,
         holidays: args.holidays,
         palette,
-        today_style: TodayStyle::detect(palette),
+        today_style: TodayStyle::detect(palette, args.today_style),
         selected: None,
     }
     .render(
@@ -220,7 +228,7 @@ fn interactive(
             .error(ErrorKind::InvalidValue, message)
             .exit();
     }
-    let palette = Palette::detect_interactive(args.color, args.theme);
+    let palette = Palette::detect_interactive(args.color, args.theme, args.background);
     // Start on today when it is in the requested range, else on its first day.
     let cursor = if range.contains(&today) {
         today
@@ -237,7 +245,7 @@ fn interactive(
         week,
         holidays: args.holidays,
         palette,
-        today_style: TodayStyle::detect_interactive(palette),
+        today_style: TodayStyle::detect_interactive(palette, args.today_style),
     };
     match tui::run(app, context, self::today) {
         Ok(Exit::Pick(date)) => {

@@ -388,3 +388,42 @@ offer the terminal's colours as an explicit choice.
 - Default output in a terminal now uses rcal's palette instead of the ANSI
   theme colours. This reverses the original README's "terminal theme colours
   by default", as requested. `RCAL_THEME=terminal` restores it.
+
+## 2026-12-11 · Phase 5: `--today-style` and `--background` (26.12.1110)
+
+Continuing with phase 5. The light-background palette from that phase was
+already done in 26.12.1108.
+
+**Done**
+
+- `--today-style auto|round|pill|block|bracket` (env `RCAL_TODAY_STYLE`).
+  `auto` keeps the previous detection: a pill in colour, round with
+  `RCAL_NERD_FONT=1`, a block without UTF-8, brackets without colour.
+  Explicit pill styles need colour, so plain output always uses brackets.
+  `bracket` also works in colour, with the brackets around a coloured number.
+  The interactive view honours the choice too; with no colour it still
+  defaults to reverse-video blocks.
+- `--background auto|dark|light` (env `RCAL_BACKGROUND`). The variable now
+  goes through clap like every other setting instead of being read by hand in
+  `theme.rs`. `Background::detect` takes the choice as an argument, which
+  makes it testable.
+
+**Checked**
+
+- A unit test covers the today-style rules (explicit choices in colour;
+  brackets whenever there is no colour).
+- Integration tests:
+  - each style's escape sequence;
+  - `--today-style pill` overrides `RCAL_NERD_FONT`;
+  - `RCAL_TODAY_STYLE` matches the flag, and `round` without colour still
+    brackets;
+  - an unknown style is rejected;
+  - `--background light` matches `RCAL_BACKGROUND=light`.
+- 22 unit and 30 integration tests pass. clippy and rustfmt are clean in both
+  feature builds.
+
+**Difference from the plan**
+
+- The plan said to wait for user reports before adding `--today-style`. It's
+  added now as part of finishing the plan, and also so the config file (next)
+  has a key for it.
