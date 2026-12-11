@@ -36,6 +36,16 @@ fn ncal_keeps_the_empty_week_columns_before_the_first_of_a_month() {
 }
 
 #[test]
+fn ncal_weekday_headers_keep_their_styles_in_the_left_column() {
+    let month = calendar("nb_NO.UTF-8", &["-N", "2", "2024", "--color", "always"]);
+    let monday = month.lines().nth(1).unwrap();
+    let saturday = month.lines().nth(6).unwrap();
+    assert!(monday.starts_with("\x1b[1;38;2;67;123;203mMo\x1b[0m"));
+    assert!(saturday.starts_with("\x1b[1;38;2;34;139;139mSa\x1b[0m"));
+    assert!(saturday.contains("\x1b[38;2;34;139;139m3\x1b[0m"));
+}
+
+#[test]
 fn layout_shortcuts_match_long_options_and_cannot_be_combined() {
     let locale = "nb_NO.UTF-8";
     for (short, layout) in [("-N", "ncal"), ("-C", "classic")] {

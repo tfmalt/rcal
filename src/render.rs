@@ -38,7 +38,7 @@ pub enum Palette {
 enum Style {
     Plain,
     Heading,
-    Weekday,
+    WeekendHeading,
     Weekend,
     Today,
     Holiday,
@@ -66,7 +66,7 @@ impl Palette {
         let (theme, rgb) = match style {
             Style::Plain => return None,
             Style::Heading => ("1;34", "1;38;2;67;123;203"),
-            Style::Weekday => ("1", "1"),
+            Style::WeekendHeading => ("1;36", "1;38;2;34;139;139"),
             Style::Weekend => ("36", "38;2;34;139;139"),
             Style::Today => ("1;7", "1;38;2;19;27;39;48;2;112;215;239"),
             Style::Holiday => ("1;35", "1;38;2;194;72;131"),
@@ -249,9 +249,9 @@ impl View {
 
     fn weekday(&self, line: &mut Line, day: Weekday) {
         let style = if self.week.is_weekend(day) {
-            Style::Weekend
+            Style::WeekendHeading
         } else {
-            Style::Weekday
+            Style::Heading
         };
         let label = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][day.num_days_from_monday() as usize];
         line.push(label, self.palette, style);
