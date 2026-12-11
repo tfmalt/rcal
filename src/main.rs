@@ -1,7 +1,11 @@
+mod calendar;
 mod holidays;
 mod locale;
 mod render;
+mod text;
+mod theme;
 
+use std::env;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
@@ -11,7 +15,8 @@ use terminal_size::{Width, terminal_size_of};
 
 use crate::holidays::Country;
 use crate::locale::WeekStart;
-use crate::render::{Color, Layout, Palette, View};
+use crate::render::{Layout, View};
+use crate::theme::{Color, Palette};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -79,7 +84,7 @@ struct Args {
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    let today = Local::now().date_naive();
+    let today = today();
     let full_year = args.year.is_some();
     let (first, last) = if let Some(year) = args.year {
         let year = year.unwrap_or(today.year());
@@ -116,7 +121,9 @@ fn main() -> ExitCode {
         args.layout
     };
     let stdout = io::stdout();
-    let width = terminal_size_of(&stdout).map(|(Width(width), _)| usize::from(width));
+    let width = terminal_size_of(&stdout)
+        .map(|(Width(width), _)| usize::from(width))
+        .or_else(|| env::var("COLUMNS").ok()?.parse().ok());
     let output = View {
         today,
         week,
@@ -135,4 +142,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Today's date, or `RCAL_TODAY` (YYYY-MM-DD) so tests can pin the date.
+fn today() -> NaiveDate {
+    env::var("RCAL_TODAY")
+        .ok()
+        .and_then(|value| NaiveDate::parse_from_str(&value, "%Y-%m-%d").ok())
+        .unwrap_or_else(|| Local::now().date_naive())
 }

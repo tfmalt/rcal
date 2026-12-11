@@ -1,0 +1,66 @@
+use std::fmt::Write as _;
+
+use unicode_width::UnicodeWidthStr;
+
+use crate::theme::{Palette, Role};
+
+/// A run of text with one meaning. Renderers describe what text is; the
+/// palette decides how it looks, so the same lines can become ANSI output or
+/// TUI widgets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub text: String,
+    pub role: Role,
+}
+
+/// A line of spans that tracks its visible width, ignoring escapes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Line {
+    pub spans: Vec<Span>,
+    pub width: usize,
+}
+
+impl Line {
+    pub fn push(&mut self, text: &str, role: Role) {
+        if text.is_empty() {
+            return;
+        }
+        self.width += text.width();
+        match self.spans.last_mut() {
+            // Merge unstyled runs so padding doesn't fragment lines.
+            Some(last) if role == Role::Plain && last.role == Role::Plain => {
+                last.text.push_str(text)
+            }
+            _ => self.spans.push(Span {
+                text: text.to_owned(),
+                role,
+            }),
+        }
+    }
+
+    pub fn pad_to(&mut self, width: usize) {
+        let padding = width.saturating_sub(self.width);
+        if padding > 0 {
+            self.push(&" ".repeat(padding), Role::Plain);
+        }
+    }
+
+    pub fn append(&mut self, other: &Line) {
+        for span in &other.spans {
+            self.push(&span.text, span.role);
+        }
+    }
+
+    pub fn to_ansi(&self, palette: Palette) -> String {
+        let mut text = String::new();
+        for span in &self.spans {
+            match palette.code(span.role) {
+                Some(code) => write!(text, "\x1b[{code}m{}\x1b[0m", span.text).unwrap(),
+                None => text.push_str(&span.text),
+            }
+        }
+        let trimmed = text.trim_end_matches(' ').len();
+        text.truncate(trimmed);
+        text
+    }
+}
