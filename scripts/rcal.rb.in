@@ -1,0 +1,41 @@
+class Rcal < Formula
+  desc "Modern terminal calendar"
+  homepage "https://github.com/tfmalt/rcal"
+  version "@version@"
+  license "MIT"
+
+  base = "https://github.com/tfmalt/rcal/releases/download/v#{version}/rcal-v#{version}"
+
+  on_macos do
+    if Hardware::CPU.arm?
+      url "#{base}-aarch64-apple-darwin.tar.gz"
+      sha256 "@sha256:aarch64-apple-darwin@"
+    else
+      url "#{base}-x86_64-apple-darwin.tar.gz"
+      sha256 "@sha256:x86_64-apple-darwin@"
+    end
+  end
+
+  on_linux do
+    if Hardware::CPU.arm?
+      url "#{base}-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "@sha256:aarch64-unknown-linux-musl@"
+    else
+      url "#{base}-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "@sha256:x86_64-unknown-linux-musl@"
+    end
+  end
+
+  def install
+    bin.install "rcal"
+    man1.install "rcal.1"
+    bash_completion.install "rcal.bash" => "rcal"
+    fish_completion.install "rcal.fish"
+    zsh_completion.install "_rcal"
+  end
+
+  test do
+    assert_equal "rcal #{version}", shell_output("#{bin}/rcal --version").strip
+    assert_match "December 2026", shell_output("#{bin}/rcal 12 2026")
+  end
+end

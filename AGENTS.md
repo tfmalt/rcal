@@ -16,6 +16,26 @@ To bump the version, edit `[package].version` in `Cargo.toml` and run
 Commit both files together. `rcal --version` reports the version from the
 Cargo manifest.
 
+## Publishing a release
+
+Set the `HOMEBREW_TAP_TOKEN` Actions secret in `tfmalt/rcal` once, using a
+fine-grained GitHub token with Contents read/write access to only
+`tfmalt/homebrew-tap`. The token must be able to push to its `main` branch.
+
+After pushing the version commit, tag that commit with `v` followed by the
+exact Cargo version and push the tag:
+
+```sh
+tag="v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+git tag "$tag"
+git push origin "$tag"
+```
+
+`.github/workflows/release.yml` tests and packages four native binaries,
+publishes the archives and `SHA256SUMS`, then generates `Formula/rcal.rb`
+from `scripts/rcal.rb.in` in the tap. If only the tap update fails, fix
+the credentials or push permissions and rerun the failed job in Actions.
+
 ## Adding holiday calendars
 
 To add another country, define its ISO country code alias and implement its

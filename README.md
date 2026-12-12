@@ -4,7 +4,10 @@ A modern terminal calendar written in Rust.
 
 ## Installation
 
-With Homebrew on macOS or Linux:
+Precompiled binaries are available for macOS and Linux on ARM64 and x86-64.
+Linux binaries are statically linked with musl.
+
+With Homebrew:
 
 ```sh
 brew install tfmalt/tap/rcal
@@ -12,14 +15,21 @@ brew install tfmalt/tap/rcal
 
 Homebrew also installs the manual page and Bash, Zsh and Fish completions.
 
-With Rust and Cargo installed, you can build from a checksum-verified source
-archive. Cargo installs `rcal` into `~/.cargo/bin` by default:
+Or install the latest binary into `~/.local/bin` without Homebrew, Rust or sudo:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tfmalt/rcal/main/install.sh | bash
 ```
 
-Or install from a local checkout:
+The installer verifies the archive against the release's `SHA256SUMS` before
+replacing `rcal`. Run it again to upgrade. To choose another directory, set
+`RCAL_INSTALL_DIR` on the Bash side of the pipe:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tfmalt/rcal/main/install.sh | RCAL_INSTALL_DIR="$HOME/bin" bash
+```
+
+To build from a local checkout with Rust and Cargo:
 
 ```sh
 cargo install --path . --locked
